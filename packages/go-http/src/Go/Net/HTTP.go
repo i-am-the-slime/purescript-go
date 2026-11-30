@@ -10,6 +10,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/i-am-the-slime/iris-go/aff"
 	"github.com/i-am-the-slime/iris-go/eventloop"
 )
 
@@ -38,7 +39,7 @@ type ClientResponse struct {
 
 // ListenAndServeImpl serves in the background and resumes the fiber with the reason once the
 // server stops. Until then it keeps the program running.
-func ListenAndServeImpl(address string, handler func(*http.Request) func(func(ResponseType)), stopped func(error)) {
+func ListenAndServeImpl(address string, handler func(*http.Request) ResponseType, stopped func(error)) {
 	retire := eventloop.Hold()
 	go func() {
 		stopped(http.ListenAndServe(address, serve(handler)))
@@ -48,7 +49,7 @@ func ListenAndServeImpl(address string, handler func(*http.Request) func(func(Re
 
 // StartImpl listens and serves in the background, keeping the program running until
 // ShutdownImpl.
-func StartImpl[R any](failed func(error) R, started func(Server) R, address string, handler func(*http.Request) func(func(ResponseType))) R {
+func StartImpl[R any](failed func(error) R, started func(Server) R, address string, handler func(*http.Request) ResponseType) R {
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return failed(err)
@@ -203,11 +204,9 @@ func ResponseBodyBytesImpl(response ClientResponse) []byte { return response.bod
 
 // serve calls the handler, an IO action, on each request's goroutine and waits there for the
 // response.
-func serve(handler func(*http.Request) func(func(ResponseType))) http.Handler {
+func serve(handler func(*http.Request) ResponseType) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		answered := make(chan ResponseType, 1)
-		handler(request)(func(response ResponseType) { answered <- response })
-		response := <-answered
+		response := handler(request)
 		for name, values := range response.header {
 			for _, value := range values {
 				writer.Header().Add(name, value)
@@ -216,6 +215,11 @@ func serve(handler func(*http.Request) func(func(ResponseType))) http.Handler {
 		writer.WriteHeader(response.status)
 		writer.Write(response.body)
 	})
+}
+
+// RunHereImpl runs the Aff as a fiber on the calling goroutine and waits there for its result.
+func RunHereImpl[A any](action func() A) A {
+	return aff.RunHere(action)
 }
 
 // text decodes UTF-8, replacing each byte that is not part of a valid encoding with U+FFFD, as

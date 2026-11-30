@@ -46,11 +46,10 @@ import Data.Either (Either(..), either)
 import Data.Maybe (Maybe(..))
 import Data.Newtype (class Newtype, un)
 import Effect (Effect)
-import Effect.Aff (Aff, attempt, launchAff_, makeAff, nonCanceler)
-import Effect.Class (liftEffect)
+import Effect.Aff (Aff, attempt, makeAff, nonCanceler)
 import Go.Bytes (Bytes)
 import Go.Error (GoError)
-import Go.IO.Internal (IO)
+import Go.IO.Internal (IO(..))
 
 -- | Where a server listens: `:8080`, or `localhost:0` for any free port.
 newtype Address = Address String
@@ -146,14 +145,13 @@ serverAddress server = Address (serverAddressImpl server)
 shutdown :: Server -> Aff Unit
 shutdown server = makeAff \finished -> shutdownImpl server (finished (Right unit)) $> nonCanceler
 
--- | Runs the handler on the event loop and hands its response over. Go calls this on the request's
--- | goroutine, so it's `IO`. A handler that fails answers 500.
-answer :: Handler -> Request -> (Response -> Effect Unit) -> IO Unit
-answer handler request respond = handled # liftEffect
+-- | Runs the handler as a fiber on the request's goroutine, which Go calls it on, so it's `IO`. The
+-- | fiber takes the event loop like any other: while it waits, only this request does. A handler
+-- | that fails answers 500.
+answer :: Handler -> Request -> IO Response
+answer handler request = handled <#> either (const internalServerError) identity
   where
-  handled = launchAff_ do
-    result <- attempt (handler request)
-    respond (either (const internalServerError) identity result) # liftEffect
+  handled = IO (runHereImpl (attempt (handler request)))
 
   internalServerError = response (Status 500) "500 internal server error\n"
 
@@ -231,14 +229,15 @@ responseBodyBytes :: ClientResponse -> Bytes
 responseBodyBytes = responseBodyBytesImpl
 
 foreign import listenAndServeImpl
-  :: String -> (Request -> (Response -> Effect Unit) -> IO Unit) -> (GoError -> Effect Unit) -> Effect Unit
+  :: String -> (Request -> IO Response) -> (GoError -> Effect Unit) -> Effect Unit
 foreign import startImpl
   :: forall r
    . (GoError -> r)
   -> (Server -> r)
   -> String
-  -> (Request -> (Response -> Effect Unit) -> IO Unit)
+  -> (Request -> IO Response)
   -> Effect r
+foreign import runHereImpl :: forall a. Aff a -> Effect a
 foreign import serverAddressImpl :: Server -> String
 foreign import shutdownImpl :: Server -> Effect Unit -> Effect Unit
 foreign import methodImpl :: Request -> String
