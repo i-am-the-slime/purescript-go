@@ -37,11 +37,13 @@ hello Mark
 | Package | Modules | |
 | --- | --- | --- |
 | `go-io` | `Go.IO`, `Go.IO.IORef`, `Go.IO.MVar`, `Go.IO.Chan`, `Go.IO.Select`, `Go.IO.Context`, `Go.IO.Async`, `Go.IO.Console`, `Go.IO.Internal`, `Go.Error` | Haskell's `IO` on goroutines, and Go's `error` |
-| `go-os` | `Go.OS`, `Go.OS.Stdio`, `Go.FilePath`, `Go.Path.Filepath` | files, directories, environment, arguments, exit, standard input and output, paths |
+| `go-os` | `Go.OS`, `Go.OS.File`, `Go.OS.Stdio`, `Go.FilePath`, `Go.Path.Filepath` | files, directories, environment, arguments, exit, standard input and output, paths |
 | `go-exec` | `Go.OS.Exec` | run programs, collect their output or hand them the terminal |
 | `go-http` | `Go.Net.HTTP` | a server and a client |
 | `go-time` | `Go.Time` | Go's time layouts, sleep |
 | `go-bytes` | `Go.Bytes` | `[]byte`, for files and bodies that aren't text |
+| `go-crypto` | `Go.Crypto.Hash` | MD5, SHA-1, SHA-256 and SHA-512 of strings, bytes and files |
+| `go-csv` | `Go.Encoding.CSV` | read CSV a record at a time, write it |
 | `go-map` | `Go.Map` | Go's built-in map, read and written in `Effect` like a `Ref` |
 | `go-spec` | `Test.Spec.Runner.Go` | run purescript-spec specs and exit with their result |
 
@@ -294,6 +296,25 @@ main = do
 `Go.OS` sorts file system errors the way Go's `errors.Is` does: `NotExist`, `Exist`, `Permission`, or
 `OtherError` with the original `GoError`. `Go.Path.Filepath` joins, splits, cleans and globs paths.
 
+### Big files, a line at a time
+
+`Go.OS.File`'s `forEachLine` reads a file a line at a time, without loading it whole, so this counts
+the lines of a log of any size:
+
+```purescript
+main :: Effect Unit
+main = do
+  count <- Ref.new 0
+  result <- File.forEachLine (FilePath "access.log") \_ -> Ref.modify_ (_ + 1) count
+  case result of
+    Right _ -> Ref.read count >>= logShow
+    Left error -> log (show error)
+```
+
+Lines come without their `\n` or `\r\n`, and can be any length. `foldLines` does the same with a
+plain function instead of an effect per line, and `forEachLineOf` and `foldLinesOf` take a `File`
+you opened yourself with `open` or `withFile`.
+
 ### Standard input and output
 
 `Go.OS.Stdio`'s `forEachLine` reads standard input a line at a time, as it arrives, so this is
@@ -454,8 +475,66 @@ Welt
 [104,105]
 ```
 
-Sizes are `ByteCount`s, a `Number`, since files can be bigger than an `Int`. `Bytes` never change:
-everything that makes bytes makes new ones.
+Sizes are `ByteCount`s, a `Number`, as they would be on JavaScript, where an `Int` has 32 bits.
+Under googoo an `Int` is Go's 64-bit `int`, so `Bytes.sizeInt` and `OS.sizeInt` give you an `Int`
+that fits any file. `Bytes` never change: everything that makes bytes makes new ones.
+
+## go-crypto
+
+```purescript
+module Main where
+
+import Prelude
+
+import Data.Either (Either(..))
+import Effect (Effect)
+import Effect.Class.Console (log)
+import Go.Crypto.Hash (Algorithm(..), Digest(..), hashFile, hashString)
+import Go.FilePath (FilePath(..))
+
+main :: Effect Unit
+main = do
+  log (show (hashString SHA256 "moin"))
+  hashFile SHA256 (FilePath "spago.yaml") >>= case _ of
+    Right (Digest digest) -> log digest
+    Left error -> log (show error)
+```
+
+Digests are lowercase hex, as `sha256sum` prints them. `hashFile` reads the file a piece at a time,
+so it can be any size. There's `MD5`, `SHA1`, `SHA256` and `SHA512`; MD5 and SHA-1 are only good
+for checksums other programs expect.
+
+## go-csv
+
+```purescript
+module Main where
+
+import Prelude
+
+import Data.Either (Either(..))
+import Effect (Effect)
+import Effect.Class.Console (log)
+import Go.Encoding.CSV (defaultReadOptions, defaultWriteOptions)
+import Go.Encoding.CSV as CSV
+import Go.FilePath (FilePath(..))
+
+main :: Effect Unit
+main = do
+  read <- CSV.forEachRecord (defaultReadOptions { separator = ';' }) (FilePath "prices.csv") \record ->
+    log (show record)
+  case read of
+    Right _ -> log (CSV.format defaultWriteOptions [ [ "name", "says" ], [ "ada", "hi, there" ] ])
+    Left error -> log (show error)
+```
+
+`forEachRecord` reads a record at a time, without loading the file whole, and hands you its fields
+as an `Array String`. `foldRecords` keeps a running result instead, `forEachRecordOf` reads a
+`Go.OS.File`, and `forEachStdinRecord` reads standard input. The options are Go's: `separator`,
+`comment`, `fieldsPerRecord` (`SameAsFirst`, `Exactly n` or `AnyNumber`), `lazyQuotes` and
+`trimLeadingSpace`. A broken record stops the reading with a `ParseError` that says where and why.
+
+`writeFile` writes all records at once, and `withFileWriter` hands you a function that writes one
+record at a time, for when they come out of a loop. Fields get quotes only when they need them.
 
 ## go-map
 

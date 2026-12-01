@@ -1,0 +1,19 @@
+package:
+  name: go-csv
+  description: Go's encoding/csv for PureScript compiled to Go with Iris
+  dependencies:
+    - effect
+    - either
+    - enums
+    - go-io
+    - go-os
+    - maybe
+    - newtype
+    - prelude
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-csv

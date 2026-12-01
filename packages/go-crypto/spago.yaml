@@ -1,0 +1,18 @@
+package:
+  name: go-crypto
+  description: Go's crypto hashes (MD5, SHA-1, SHA-256, SHA-512) for PureScript compiled to Go with Iris
+  dependencies:
+    - effect
+    - either
+    - go-bytes
+    - go-io
+    - go-os
+    - newtype
+    - prelude
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-crypto

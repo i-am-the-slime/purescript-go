@@ -2,6 +2,7 @@ module Go.Bytes
   ( Bytes
   , ByteCount(..)
   , size
+  , sizeInt
   , slice
   , fromString
   , toString
@@ -40,6 +41,10 @@ instance Show Bytes where
 size :: Bytes -> ByteCount
 size bytes = ByteCount (sizeImpl bytes)
 
+-- | The size as an `Int`, which is Go's 64-bit `int` under googoo.
+sizeInt :: Bytes -> Int
+sizeInt = sizeIntImpl
+
 -- | The bytes from `start` up to, not including, `end`. Like JavaScript's `slice`, offsets are
 -- | clamped to the bytes there are, so `slice` never fails.
 slice :: ByteCount -> ByteCount -> Bytes -> Bytes
@@ -65,6 +70,7 @@ foreign import eqImpl :: Bytes -> Bytes -> Boolean
 foreign import appendImpl :: Bytes -> Bytes -> Bytes
 foreign import emptyImpl :: Bytes
 foreign import sizeImpl :: Bytes -> Number
+foreign import sizeIntImpl :: Bytes -> Int
 foreign import sliceImpl :: Number -> Number -> Bytes -> Bytes
 foreign import fromStringImpl :: String -> Bytes
 foreign import toStringImpl :: Bytes -> String

@@ -7,6 +7,7 @@ module Go.OS
   , EnvValue(..)
   , Arg(..)
   , ExitCode(..)
+  , classify
   , readFile
   , readFileBytes
   , writeFile
@@ -42,6 +43,7 @@ module Go.OS
   , exit
   , name
   , size
+  , sizeInt
   , isDir
   , isRegular
   , isSymlink
@@ -245,6 +247,10 @@ name = FilePath <<< nameImpl
 size :: FileInfo -> ByteCount
 size = ByteCount <<< sizeImpl
 
+-- | The size as an `Int`, which is Go's 64-bit `int` under googoo, so any file fits.
+sizeInt :: FileInfo -> Int
+sizeInt = sizeIntImpl
+
 isDir :: FileInfo -> Boolean
 isDir = isDirImpl
 
@@ -268,8 +274,12 @@ entryName = FilePath <<< entryNameImpl
 entryIsDir :: DirEntry -> Boolean
 entryIsDir = entryIsDirImpl
 
+-- | Sorts a Go error from a file operation the way `errors.Is` does, as every function here does.
+classify :: GoError -> FSError
+classify = classifyImpl (NotExist <<< FilePath) (Exist <<< FilePath) (Permission <<< FilePath) OtherError
+
 failed :: forall a. GoError -> Either FSError a
-failed = Left <<< classifyImpl (NotExist <<< FilePath) (Exist <<< FilePath) (Permission <<< FilePath) OtherError
+failed = Left <<< classify
 
 foreign import classifyImpl
   :: forall r. (String -> r) -> (String -> r) -> (String -> r) -> (GoError -> r) -> GoError -> r
@@ -308,6 +318,7 @@ foreign import unsetenvImpl :: String -> Effect Unit
 foreign import exitImpl :: Int -> Effect Unit
 foreign import nameImpl :: FileInfo -> String
 foreign import sizeImpl :: FileInfo -> Number
+foreign import sizeIntImpl :: FileInfo -> Int
 foreign import isDirImpl :: FileInfo -> Boolean
 foreign import modeImpl :: FileInfo -> Int
 foreign import modTimeImpl :: FileInfo -> Number

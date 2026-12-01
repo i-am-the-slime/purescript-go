@@ -219,6 +219,8 @@ func NameImpl(info fs.FileInfo) string { return info.Name() }
 
 func SizeImpl(info fs.FileInfo) float64 { return float64(info.Size()) }
 
+func SizeIntImpl(info fs.FileInfo) int { return int(info.Size()) }
+
 func IsDirImpl(info fs.FileInfo) bool { return info.IsDir() }
 
 // Permission bits are nine bits wide, so they fit an Int.

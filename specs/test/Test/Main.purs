@@ -4,10 +4,13 @@ import Prelude
 
 import Effect (Effect)
 import Test.Go.BytesSpec as BytesSpec
+import Test.Go.Crypto.HashSpec as HashSpec
+import Test.Go.Encoding.CSVSpec as CSVSpec
 import Test.Go.IO.ChannelSpec as ChannelSpec
 import Test.Go.IOSpec as IOSpec
 import Test.Go.Net.HTTPSpec as HTTPSpec
 import Test.Go.OS.ExecSpec as ExecSpec
+import Test.Go.OS.FileSpec as FileSpec
 import Test.Go.OS.StdioSpec as StdioSpec
 import Test.Go.MapSpec as MapSpec
 import Test.Go.OSSpec as OSSpec
@@ -29,9 +32,12 @@ main = do
 specs :: Spec Unit
 specs = do
   OSSpec.spec
+  FileSpec.spec
   ExecSpec.spec
   StdioSpec.spec
   BytesSpec.spec
+  HashSpec.spec
+  CSVSpec.spec
   FilepathSpec.spec
   TimeSpec.spec
   HTTPSpec.spec

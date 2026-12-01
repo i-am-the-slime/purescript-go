@@ -13,6 +13,41 @@
           "dependencies": []
         }
       },
+      "go-crypto": {
+        "path": "packages/go-crypto",
+        "core": {
+          "dependencies": [
+            "effect",
+            "either",
+            "go-bytes",
+            "go-io",
+            "go-os",
+            "newtype",
+            "prelude"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
+      "go-csv": {
+        "path": "packages/go-csv",
+        "core": {
+          "dependencies": [
+            "effect",
+            "either",
+            "enums",
+            "go-io",
+            "go-os",
+            "maybe",
+            "newtype",
+            "prelude"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
       "go-exec": {
         "path": "packages/go-exec",
         "core": {
@@ -148,6 +183,8 @@
             "exceptions",
             "foldable-traversable",
             "go-bytes",
+            "go-crypto",
+            "go-csv",
             "go-exec",
             "go-http",
             "go-io",

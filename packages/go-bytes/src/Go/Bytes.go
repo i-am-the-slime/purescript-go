@@ -19,6 +19,8 @@ var EmptyImpl = []byte{}
 
 func SizeImpl(data []byte) float64 { return float64(len(data)) }
 
+func SizeIntImpl(data []byte) int { return len(data) }
+
 func SliceImpl(start float64, end float64, data []byte) []byte {
 	from, to := clamp(start, len(data)), clamp(end, len(data))
 	if to < from {
