@@ -23,6 +23,7 @@ package:
       - go-map
       - go-os
       - go-spec
+      - go-strings
       - go-time
       - identity
       - integers

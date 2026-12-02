@@ -191,6 +191,7 @@
             "go-map",
             "go-os",
             "go-spec",
+            "go-strings",
             "go-time",
             "identity",
             "integers",
@@ -206,6 +207,18 @@
             "tailrec",
             "tuples"
           ]
+        }
+      },
+      "go-strings": {
+        "path": "packages/go-strings",
+        "core": {
+          "dependencies": [
+            "effect",
+            "prelude"
+          ]
+        },
+        "test": {
+          "dependencies": []
         }
       },
       "go-time": {

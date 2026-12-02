@@ -15,6 +15,7 @@ import Test.Go.OS.StdioSpec as StdioSpec
 import Test.Go.MapSpec as MapSpec
 import Test.Go.OSSpec as OSSpec
 import Test.Go.Path.FilepathSpec as FilepathSpec
+import Test.Go.Strings.BuilderSpec as BuilderSpec
 import Test.Go.TimeSpec as TimeSpec
 import Test.Spec (Spec)
 import Test.Spec.Reporter.Console (consoleReporter)
@@ -44,4 +45,5 @@ specs = do
   IOSpec.spec
   ChannelSpec.spec
   MapSpec.spec
+  BuilderSpec.spec
   RunnerSpec.spec

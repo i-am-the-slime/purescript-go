@@ -45,6 +45,7 @@ hello Mark
 | `go-crypto` | `Go.Crypto.Hash` | MD5, SHA-1, SHA-256 and SHA-512 of strings, bytes and files |
 | `go-csv` | `Go.Encoding.CSV` | read CSV a record at a time, write it |
 | `go-map` | `Go.Map` | Go's built-in map, read and written in `Effect` like a `Ref` |
+| `go-strings` | `Go.Strings.Builder` | build a long string a piece at a time, like Go's `strings.Builder` |
 | `go-spec` | `Test.Spec.Runner.Go` | run purescript-spec specs and exit with their result |
 
 Take what you need, each one brings along the ones it builds on.
@@ -572,6 +573,49 @@ sort by key.
 Reach for it when a map lives on and keeps changing, say a cache your program updates all the time.
 A `Data.Map` that only one loop builds already becomes a Go map when googoo compiles it, so start
 with that.
+
+## go-strings
+
+```purescript
+module Main where
+
+import Prelude
+
+import Data.Foldable (for_)
+import Effect (Effect)
+import Effect.Console (log, logShow)
+import Go.Strings.Builder as Builder
+
+main :: Effect Unit
+main = do
+  table <- Builder.new
+  for_ [ { name: "Ada", age: 36 }, { name: "Grace", age: 85 } ] \{ name, age } -> do
+    Builder.append name table
+    Builder.appendChar ',' table
+    Builder.appendInt age table
+    Builder.appendChar '\n' table
+  Builder.toString table >>= log
+  Builder.length table >>= logShow
+```
+
+```
+Ada,36
+Grace,85
+
+16
+```
+
+A `Builder` is Go's `strings.Builder`: you append to it in place, in `Effect`, and a million
+appends take a few milliseconds, about what Go takes. googoo already turns a fold or a `Ref` that
+builds a string with `<>` into one buffer, so start with that. Reach for a `Builder` when the pieces
+come from all over: from callbacks, from several functions, or from a loop that does more than
+build.
+
+You get what `<>` would give you, even when one piece ends in the first half of an emoji and the
+next one starts with the second. `length` counts UTF-16 code units, like
+`Data.String.CodeUnits.length`. `toString` doesn't copy, and the string it gives you stays the same
+however much you append afterwards. `reset` starts over, and `newWithCapacity` makes room for that
+many bytes up front.
 
 ## go-spec
 
