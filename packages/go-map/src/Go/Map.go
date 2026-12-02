@@ -65,6 +65,20 @@ func ValuesImpl[K cmp.Ordered, V any](entries map[K]V) []V {
 	return sorted
 }
 
+func FoldUnorderedImpl[K cmp.Ordered, V, A any](step func(A, K, V) A, start A, entries map[K]V) A {
+	result := start
+	for key, value := range entries {
+		result = step(result, key, value)
+	}
+	return result
+}
+
+func ForEachUnorderedImpl[K cmp.Ordered, V any](visit func(K, V), entries map[K]V) {
+	for key, value := range entries {
+		visit(key, value)
+	}
+}
+
 // keyed is a key and the position its value was read at. Entries and values read the values in
 // the order Go keeps them and sort these, as looking each sorted key up instead jumps all over the
 // map. It names V, which it does not hold, so that Iris sees what it carries belongs with the

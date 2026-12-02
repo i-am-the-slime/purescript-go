@@ -2,9 +2,13 @@ module Test.Go.MapSpec where
 
 import Prelude
 
+import Data.Array (range)
 import Data.Foldable (for_)
+import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.String as String
 import Data.Tuple.Nested ((/\))
+import Effect.Ref as Ref
 import Effect.Class (liftEffect)
 import Go.Map (GoMap)
 import Go.Map as GoMap
@@ -50,6 +54,40 @@ spec = describe "Go.Map" do
     GoMap.insert 2.5 "cheap" prices # liftEffect
     found <- GoMap.lookup 2.5 prices # liftEffect
     found `shouldEqual` Just "cheap"
+
+  it "folds every value into a sum and every key into a count, in Go's order" do
+    squares <- GoMap.new # liftEffect
+    for_ (range 1 100) (\n -> GoMap.insert n (n * n) squares) # liftEffect
+    total <- GoMap.foldUnordered (\sum _ square -> sum + square) 0 squares # liftEffect
+    counted <- GoMap.foldUnordered (\count _ _ -> count + 1) 0 squares # liftEffect
+    keySum <- GoMap.foldUnordered (\sum n _ -> sum + n) 0 squares # liftEffect
+    { total, counted, keySum } `shouldEqual` { total: 338350, counted: 100, keySum: 5050 }
+
+  it "builds another map, which comes out the same whatever order Go took" do
+    letters <- GoMap.new # liftEffect
+    for_ [ 'z', 'a', 'm' ] (\letter -> GoMap.insert letter (show letter) letters) # liftEffect
+    folded <- GoMap.foldUnordered (\byShown letter shown -> Map.insert shown letter byShown) Map.empty letters # liftEffect
+    flipped <- GoMap.new # liftEffect
+    GoMap.forEachUnordered (\letter shown -> GoMap.insert shown letter flipped) letters # liftEffect
+    visited <- GoMap.entries flipped # liftEffect
+    Map.toUnfoldable folded `shouldEqual` [ "'a'" /\ 'a', "'m'" /\ 'm', "'z'" /\ 'z' ]
+    visited `shouldEqual` [ "'a'" /\ 'a', "'m'" /\ 'm', "'z'" /\ 'z' ]
+
+  it "visits every entry exactly once" do
+    words <- GoMap.new # liftEffect
+    for_ [ "one", "two", "three", "four" ] (\word -> GoMap.insert word (String.length word) words) # liftEffect
+    visits <- GoMap.new # liftEffect
+    GoMap.forEachUnordered (\word _ -> GoMap.alter countOneMore word visits) words # liftEffect
+    visited <- GoMap.entries visits # liftEffect
+    visited `shouldEqual` [ "four" /\ 1, "one" /\ 1, "three" /\ 1, "two" /\ 1 ]
+
+  it "folds an empty map to the start and visits nothing" do
+    empty <- (GoMap.new :: _ (GoMap Int Int)) # liftEffect
+    total <- GoMap.foldUnordered (\sum _ value -> sum + value) 42 empty # liftEffect
+    visits <- Ref.new 0 # liftEffect
+    GoMap.forEachUnordered (\_ _ -> Ref.modify_ (_ + 1) visits) empty # liftEffect
+    visited <- Ref.read visits # liftEffect
+    { total, visited } `shouldEqual` { total: 42, visited: 0 }
   where
   countOneMore = case _ of
     Nothing -> Just 1

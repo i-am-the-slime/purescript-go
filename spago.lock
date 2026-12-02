@@ -198,6 +198,7 @@
             "maybe",
             "newtype",
             "now",
+            "ordered-collections",
             "parallel",
             "partial",
             "prelude",
