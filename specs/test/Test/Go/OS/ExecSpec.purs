@@ -2,20 +2,24 @@ module Test.Go.OS.ExecSpec where
 
 import Prelude
 
+import Data.Array as Array
+import Data.DateTime.Instant (diff)
 import Data.Either (Either(..), either)
 import Data.Maybe (Maybe(..))
 import Control.Monad.Rec.Class (forever)
 import Effect.Aff (Aff, Milliseconds(..), delay, forkAff, killFiber)
-import Effect.Exception (error)
-import Effect.Ref as Ref
 import Effect.Class (liftEffect)
-import Effect.Exception (throw)
+import Effect.Exception (error, throw)
+import Effect.Now (now)
+import Effect.Ref as Ref
 import Go.FilePath (FilePath(..))
+import Go.IO (IO, throwIO, toAff)
+import Go.IO.Async (mapConcurrently, replicateConcurrently)
 import Go.OS (Arg(..), EnvName(..), EnvValue(..), ExitCode(..))
 import Go.OS.Exec (Environment(..), ExecError(..), Output, Program(..), Sink(..), Stdin(..), command)
 import Go.OS.Exec as Exec
 import Test.Spec (Spec, describe, it)
-import Test.Spec.Assertions (fail, shouldEqual)
+import Test.Spec.Assertions (fail, shouldEqual, shouldSatisfy)
 
 spec :: Spec Unit
 spec = describe "Go.OS.Exec" do
@@ -53,7 +57,7 @@ spec = describe "Go.OS.Exec" do
       Right code -> code `shouldEqual` ExitCode 4
       Left error -> fail (show error)
 
-  it "lets other fibers run while runAff waits" do
+  it "lets other fibers run while the deprecated runAff waits" do
     ticks <- Ref.new 0 # liftEffect
     ticker <- forkAff $ forever do
       delay (Milliseconds 10.0)
@@ -70,12 +74,31 @@ spec = describe "Go.OS.Exec" do
     output.stderr `shouldEqual` ""
 
   it "starts a program, kills it, and waits for it" do
-    process <- liftEffect (Exec.start (command (Program "sleep") [ Arg "10" ])) >>= either (liftEffect <<< throw <<< show) pure
-    killed <- Exec.kill process # liftEffect
-    output <- Exec.wait process >>= either (liftEffect <<< throw <<< show) pure
-    either show (const "killed") killed `shouldEqual` "killed"
+    output <- toAff do
+      process <- Exec.start (command (Program "sleep") [ Arg "10" ]) # liftEffect >>= orThrow
+      killed <- Exec.kill process # liftEffect
+      either show (const "killed") killed `shouldEqual` "killed"
+      Exec.wait process >>= orThrow
     output.exitCode `shouldEqual` ExitCode (-1)
     output.signal `shouldEqual` "SIGKILL"
+
+  it "blocks only the waiting thread, so programs waited for on two threads overlap" do
+    started <- now # liftEffect
+    outputs <- toAff (mapConcurrently sleptFor [ "0.3", "0.3" ])
+    finished <- now # liftEffect
+    map _.exitCode outputs `shouldEqual` [ ExitCode 0, ExitCode 0 ]
+    (diff finished started :: Milliseconds) `shouldSatisfy` (_ < Milliseconds 550.0)
+
+  it "gives every thread that waits for the same program the same output" do
+    outputs <- toAff do
+      process <- Exec.start (command (Program "echo") [ Arg "once" ]) # liftEffect >>= orThrow
+      replicateConcurrently 4 (Exec.wait process >>= orThrow)
+    map _.stdout outputs `shouldEqual` Array.replicate 4 "once\n"
+
+  it "still waits in Aff with the deprecated waitAff" do
+    process <- Exec.start (command (Program "echo") [ Arg "compat" ]) # liftEffect >>= either (liftEffect <<< throw <<< show) pure
+    output <- Exec.waitAff process >>= either (liftEffect <<< throw <<< show) pure
+    output.stdout `shouldEqual` "compat\n"
 
   it "reports a program that is not on the PATH from runAff" do
     Exec.runAff (command (Program "no-such-program-anywhere") []) >>= case _ of
@@ -92,3 +115,11 @@ ranAff cmd = Exec.runAff cmd >>= either (liftEffect <<< throw <<< show) pure
 
 ran :: Exec.Command -> Aff Output
 ran cmd = liftEffect (Exec.run cmd) >>= either (liftEffect <<< throw <<< show) pure
+
+sleptFor :: String -> IO Output
+sleptFor seconds = do
+  process <- Exec.start (command (Program "sleep") [ Arg seconds ]) # liftEffect >>= orThrow
+  Exec.wait process >>= orThrow
+
+orThrow :: forall error a. Show error => Either error a -> IO a
+orThrow = either (throwIO <<< error <<< show) pure

@@ -10,26 +10,28 @@ module Go.OS.Exec
   , Process
   , command
   , run
-  , runAff
   , runInteractive
   , start
   , wait
   , kill
+  , runAff
+  , waitAff
   ) where
 
 import Prelude
 
-import Data.Bifunctor (lmap)
 import Data.Either (Either(..))
 import Data.Maybe (Maybe(..), maybe)
 import Data.Newtype (class Newtype, un)
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
-import Effect.Aff (Aff, makeAff, nonCanceler)
-import Effect.Class (liftEffect)
+import Effect.Aff (Aff)
 import Go.Error (GoError)
 import Go.FilePath (FilePath(..))
+import Go.IO (toAff)
+import Go.IO.Internal (IO(..))
 import Go.OS (Arg(..), EnvName(..), EnvValue(..), ExitCode(..))
+import Prim.TypeError (class Warn, Text)
 
 -- | A program to run: a name looked up on the `PATH`, such as `git`, or a path to one.
 newtype Program = Program String
@@ -107,28 +109,21 @@ command program arguments =
   , stderr: Capture
   }
 
--- | Runs the command to its end and collects its output. The whole program waits meanwhile; use
--- | `runAff` to let other fibers run.
+-- | Runs the command to its end and collects its output, blocking until it ends, as Go's
+-- | `cmd.Run` does.
 run :: Command -> Effect (Either ExecError Output)
 run cmd = runImpl notFound (Left <<< StartFailed) Right (prepared cmd)
-
--- | Runs the command to its end and collects its output. The fiber waits, the program doesn't:
--- | other fibers, such as a spinner, keep going.
-runAff :: Command -> Aff (Either ExecError Output)
-runAff cmd = do
-  started <- start cmd # liftEffect
-  case started of
-    Left error -> pure (Left error)
-    Right process -> lmap StartFailed <$> wait process
 
 -- | Starts the command without waiting for it.
 start :: Command -> Effect (Either ExecError Process)
 start cmd = startImpl notFound (Left <<< StartFailed) Right (prepared cmd)
 
--- | Waits for a started program to end and collects its output. The fiber waits, the program
--- | doesn't. Waiting again gives the same output.
-wait :: Process -> Aff (Either GoError Output)
-wait process = makeAff \resolve -> waitImpl Left Right process (resolve <<< Right) $> nonCanceler
+-- | Waits for a started program to end and collects its output, blocking this thread as Go's
+-- | `cmd.Wait` does. Other threads keep running. Waiting again gives the same output.
+wait :: Process -> IO (Either GoError Output)
+wait process = IO (waitImpl Left Right process)
+
+foreign import waitImpl :: forall r. (GoError -> r) -> (Output -> r) -> Process -> Effect r
 
 -- | Ends a started program with `SIGKILL`. Its `wait` then has `exitCode` `ExitCode (-1)`.
 kill :: Process -> Effect (Either GoError Unit)
@@ -187,10 +182,22 @@ foreign import runImpl
 foreign import startImpl
   :: forall r. (String -> r) -> (GoError -> r) -> (Process -> r) -> Prepared -> Effect r
 
-foreign import waitImpl
-  :: forall r. (GoError -> r) -> (Output -> r) -> Process -> (r -> Effect Unit) -> Effect Unit
-
 foreign import killImpl :: forall r. (GoError -> r) -> r -> Process -> Effect r
 
 foreign import runInteractiveImpl
   :: forall r. (String -> r) -> (GoError -> r) -> (Int -> r) -> Prepared -> Effect r
+
+-- | `run` for `Aff`, on a thread of its own so that other fibers keep going. For programs that
+-- | still live in `Aff`; in `IO`, start and `wait`.
+runAff
+  :: Warn (Text "Go.OS.Exec.runAff is deprecated: block in IO instead, with start and wait, or toAff (wait process) from Aff")
+  => Command
+  -> Aff (Either ExecError Output)
+runAff cmd = toAff (IO (run cmd))
+
+-- | `wait` for `Aff`, on a thread of its own so that other fibers keep going.
+waitAff
+  :: Warn (Text "Go.OS.Exec.waitAff is deprecated: wait blocks in IO; from Aff, toAff (wait process)")
+  => Process
+  -> Aff (Either GoError Output)
+waitAff process = toAff (wait process)

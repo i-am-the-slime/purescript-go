@@ -8,9 +8,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
-
-	"github.com/i-am-the-slime/iris-go/eventloop"
 )
 
 type Output struct {
@@ -33,15 +32,15 @@ type Prepared struct {
 	StderrParent bool
 }
 
-// Process is a started program. Its output is collected on a goroutine of its own, so that waiting
-// for it in Aff does not hold the event loop.
+// Process is a started program. The first wait collects its exit, and every later one, on any
+// thread, gets the same.
 type Process = *running
 
 type running struct {
 	command *exec.Cmd
 	stdout  bytes.Buffer
 	stderr  bytes.Buffer
-	done    chan struct{}
+	waited  sync.Once
 	code    int
 	err     error
 }
@@ -59,9 +58,8 @@ func RunImpl[R any](
 	case err != nil:
 		return failed(err)
 	}
-	<-process.done
-	if process.err != nil {
-		return failed(process.err)
+	if err := process.wait(); err != nil {
+		return failed(err)
 	}
 	return finished(process.output())
 }
@@ -82,36 +80,25 @@ func StartImpl[R any](
 	return started(process)
 }
 
-// WaitImpl waits for the program on a goroutine of its own and resumes the fiber with the result,
-// so other fibers keep running meanwhile.
-func WaitImpl[R any](failed func(error) R, ended func(Output) R, process Process, finished func(R)) {
-	retire := eventloop.Hold()
-	go func() {
-		<-process.done
-		if process.err != nil {
-			finished(failed(process.err))
-		} else {
-			finished(ended(process.output()))
-		}
-		retire()
-	}()
+// WaitImpl blocks the calling thread until the program ends, as cmd.Wait does.
+func WaitImpl[R any](failed func(error) R, ended func(Output) R, process Process) R {
+	if err := process.wait(); err != nil {
+		return failed(err)
+	}
+	return ended(process.output())
 }
 
+// KillImpl signals the program, which is done already if it ended and was waited for.
 func KillImpl[R any](failed func(error) R, done R, process Process) R {
-	select {
-	case <-process.done:
-		return done
-	default:
-	}
 	if err := process.command.Process.Signal(syscall.SIGKILL); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		return failed(err)
 	}
 	return done
 }
 
-// launch starts the program and collects its exit on a goroutine, which closes done.
+// launch starts the program without waiting for it.
 func launch(prepared Prepared) (*running, error) {
-	process := &running{command: start(prepared), done: make(chan struct{})}
+	process := &running{command: start(prepared)}
 	command := process.command
 	if prepared.StdinParent {
 		command.Stdin = os.Stdin
@@ -123,11 +110,15 @@ func launch(prepared Prepared) (*running, error) {
 	if err := command.Start(); err != nil {
 		return nil, err
 	}
-	go func() {
-		process.code, process.err = exitCode(command.Wait())
-		close(process.done)
-	}()
 	return process, nil
+}
+
+// wait blocks until the program ends. The first call waits for it, the others for the first.
+func (process *running) wait() error {
+	process.waited.Do(func() {
+		process.code, process.err = exitCode(process.command.Wait())
+	})
+	return process.err
 }
 
 func sink(parent bool, own *os.File, captured *bytes.Buffer) io.Writer {
