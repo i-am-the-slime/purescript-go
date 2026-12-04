@@ -18,6 +18,8 @@ import Go.IO.Async (mapConcurrently, replicateConcurrently)
 import Go.OS (Arg(..), EnvName(..), EnvValue(..), ExitCode(..))
 import Go.OS.Exec (Environment(..), ExecError(..), Output, Program(..), Sink(..), Stdin(..), command)
 import Go.OS.Exec as Exec
+import Data.Tuple.Nested ((/\))
+import Test.Go.Ticker (ticksWhile)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (fail, shouldEqual, shouldSatisfy)
 
@@ -56,6 +58,16 @@ spec = describe "Go.OS.Exec" do
     liftEffect (Exec.runInteractive (command (Program "sh") [ Arg "-c", Arg "exit 4" ])) >>= case _ of
       Right code -> code `shouldEqual` ExitCode 4
       Left error -> fail (show error)
+
+  it "lets other fibers run while run waits for the program" do
+    output /\ ticks <- ticksWhile (ran (command (Program "sleep") [ Arg "0.5" ]))
+    output.exitCode `shouldEqual` ExitCode 0
+    ticks `shouldSatisfy` (_ >= 5)
+
+  it "lets other fibers run while runInteractive waits for the program" do
+    code /\ ticks <- ticksWhile (Exec.runInteractive (command (Program "sleep") [ Arg "0.5" ]) # liftEffect)
+    either show show code `shouldEqual` show (ExitCode 0)
+    ticks `shouldSatisfy` (_ >= 5)
 
   it "lets other fibers run while the deprecated runAff waits" do
     ticks <- Ref.new 0 # liftEffect

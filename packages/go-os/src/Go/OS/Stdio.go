@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/i-am-the-slime/iris-go/eventloop"
 )
 
 // stdin is shared by forEachLine and readChunk, so that neither loses what the other buffered.
@@ -19,7 +21,7 @@ var pending []byte
 var reading sync.Mutex
 
 func ReadAllImpl[R any](failed func(error) R, read func(string) R) R {
-	data, err := io.ReadAll(os.Stdin)
+	data, err := readAllStdin()
 	if err != nil {
 		return failed(err)
 	}
@@ -27,7 +29,7 @@ func ReadAllImpl[R any](failed func(error) R, read func(string) R) R {
 }
 
 func ReadAllBytesImpl[R any](failed func(error) R, read func([]byte) R) R {
-	data, err := io.ReadAll(os.Stdin)
+	data, err := readAllStdin()
 	if err != nil {
 		return failed(err)
 	}
@@ -38,7 +40,7 @@ func ReadAllBytesImpl[R any](failed func(error) R, read func([]byte) R) R {
 // 64 KiB, so that a line can be any length.
 func ForEachLineImpl[R any](failed func(error) R, done R, handle func(string)) R {
 	for {
-		line, err := nextLine()
+		line, err := nextLineUnlocked()
 		if len(line) > 0 {
 			handle(strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r"))
 		}
@@ -81,6 +83,20 @@ func nextChunk() (string, error) {
 			return string(data[:complete]), err
 		}
 	}
+}
+
+// readAllStdin waits for the end of standard input without the event loop's lock, so Aff fibers
+// run meanwhile.
+func readAllStdin() (data []byte, err error) {
+	eventloop.Unlocked(func() { data, err = io.ReadAll(os.Stdin) })
+	return data, err
+}
+
+// nextLineUnlocked waits for the next line without the event loop's lock; forEachLine's callback
+// runs with it.
+func nextLineUnlocked() (line string, err error) {
+	eventloop.Unlocked(func() { line, err = nextLine() })
+	return line, err
 }
 
 func nextLine() (string, error) {

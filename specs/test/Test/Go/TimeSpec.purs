@@ -10,6 +10,8 @@ import Effect.Class (liftEffect)
 import Effect.Now (now)
 import Go.Time (Layout(..), dateOnly, rfc3339, timeOnly)
 import Go.Time as Time
+import Data.Tuple.Nested ((/\))
+import Test.Go.Ticker (ticksWhile)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual, shouldSatisfy)
 
@@ -32,3 +34,7 @@ spec = describe "Go.Time" do
     liftEffect (Time.sleep (Milliseconds 20.0))
     after <- liftEffect now
     (diff after before :: Milliseconds) `shouldSatisfy` (_ >= Milliseconds 20.0)
+
+  it "lets other fibers run while it sleeps" do
+    _ /\ ticks <- ticksWhile (Time.sleep (Milliseconds 500.0) # liftEffect)
+    ticks `shouldSatisfy` (_ >= 5)

@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/i-am-the-slime/iris-go/eventloop"
 )
 
 type ReaderSettings struct {
@@ -49,11 +51,20 @@ func ForEachRecordOfImpl[R any](failed func(error) R, done R, settings ReaderSet
 }
 
 func ForEachStdinRecordImpl[R any](failed func(error) R, done R, settings ReaderSettings, handle func([]string)) R {
-	return outcome(failed, done, eachRecord(os.Stdin, settings, handle))
+	return outcome(failed, done, eachRecord(unlockedReader{os.Stdin}, settings, handle))
 }
 
 // eachRecord hands out a fresh slice per record, never ReuseRecord's shared one, since PureScript
 // may keep the array. Go's reader already keeps a record's fields in one string.
+// unlockedReader waits for its source without the event loop's lock, so Aff fibers run while
+// standard input is slow; the record callback runs with it.
+type unlockedReader struct{ source io.Reader }
+
+func (reader unlockedReader) Read(buffer []byte) (count int, err error) {
+	eventloop.Unlocked(func() { count, err = reader.source.Read(buffer) })
+	return count, err
+}
+
 func eachRecord(source io.Reader, settings ReaderSettings, handle func([]string)) error {
 	reader := csv.NewReader(bufio.NewReaderSize(source, 64*1024))
 	reader.Comma = rune(settings.Separator)

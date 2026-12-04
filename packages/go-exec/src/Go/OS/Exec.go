@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"github.com/i-am-the-slime/iris-go/eventloop"
 )
 
 type Output struct {
@@ -58,7 +60,7 @@ func RunImpl[R any](
 	case err != nil:
 		return failed(err)
 	}
-	if err := process.wait(); err != nil {
+	if err := process.waitUnlocked(); err != nil {
 		return failed(err)
 	}
 	return finished(process.output())
@@ -114,6 +116,12 @@ func launch(prepared Prepared) (*running, error) {
 }
 
 // wait blocks until the program ends. The first call waits for it, the others for the first.
+// waitUnlocked waits without the event loop's lock, so Aff fibers run while the program does.
+func (process *running) waitUnlocked() (err error) {
+	eventloop.Unlocked(func() { err = process.wait() })
+	return err
+}
+
 func (process *running) wait() error {
 	process.waited.Do(func() {
 		process.code, process.err = exitCode(process.command.Wait())
@@ -145,7 +153,9 @@ func RunInteractiveImpl[R any](
 ) R {
 	command := start(prepared)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
-	code, err := exitCode(command.Run())
+	var code int
+	var err error
+	eventloop.Unlocked(func() { code, err = exitCode(command.Run()) })
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
 		return notFound(prepared.Program)
