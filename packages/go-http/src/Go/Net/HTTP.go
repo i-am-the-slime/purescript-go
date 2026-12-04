@@ -37,14 +37,10 @@ type ClientResponse struct {
 	url    string
 }
 
-// ListenAndServeImpl serves in the background and resumes the fiber with the reason once the
-// server stops. Until then it keeps the program running.
-func ListenAndServeImpl(address string, handler func(*http.Request) ResponseType, stopped func(error)) {
-	retire := eventloop.Hold()
-	go func() {
-		stopped(http.ListenAndServe(address, serve(handler)))
-		retire()
-	}()
+// ListenAndServeImpl serves on the calling thread, as http.ListenAndServe does, and returns why
+// the server stopped.
+func ListenAndServeImpl(address string, handler func(*http.Request) ResponseType) error {
+	return http.ListenAndServe(address, serve(handler))
 }
 
 // StartImpl listens and serves in the background, keeping the program running until
@@ -62,16 +58,11 @@ func StartImpl[R any](failed func(error) R, started func(Server) R, address stri
 
 func ServerAddressImpl(server Server) string { return server.listener.Addr().String() }
 
-// ShutdownImpl stops listening, waits for the requests in flight off the event loop, and then
-// resumes the fiber.
-func ShutdownImpl(server Server, finished func()) {
-	retire := eventloop.Hold()
-	go func() {
-		server.server.Shutdown(context.Background())
-		finished()
-		server.stopped.Do(server.retire)
-		retire()
-	}()
+// ShutdownImpl stops listening and blocks the calling thread until the requests in flight are
+// answered, as http.Server.Shutdown does.
+func ShutdownImpl(server Server) {
+	server.server.Shutdown(context.Background())
+	server.stopped.Do(server.retire)
 }
 
 func MethodImpl(request *http.Request) string { return request.Method }
@@ -136,19 +127,13 @@ type ClientRequest struct {
 	Body    string
 }
 
-// SendImpl sends the request on a goroutine of its own and resumes the fiber with the result, so
-// other fibers, and the handlers of a server in the same program, keep running meanwhile.
-func SendImpl[R any](failed func(error) R, received func(ClientResponse) R, outgoing ClientRequest, finished func(R)) {
-	retire := eventloop.Hold()
-	go func() {
-		answer, err := exchange(outgoing)
-		if err != nil {
-			finished(failed(err))
-		} else {
-			finished(received(answer))
-		}
-		retire()
-	}()
+// SendImpl blocks the calling thread until the whole response is there, as http.Client.Do does.
+func SendImpl[R any](failed func(error) R, received func(ClientResponse) R, outgoing ClientRequest) R {
+	answer, err := exchange(outgoing)
+	if err != nil {
+		return failed(err)
+	}
+	return received(answer)
 }
 
 func exchange(outgoing ClientRequest) (ClientResponse, error) {

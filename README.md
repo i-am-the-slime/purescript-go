@@ -11,14 +11,14 @@ import Prelude
 
 import Data.Maybe (fromMaybe)
 import Effect (Effect)
-import Effect.Aff (launchAff_)
-import Effect.Class.Console (log)
 import Go.Error (message)
+import Go.IO (launchIO_)
+import Go.IO.Console (log)
 import Go.Net.HTTP (Address(..), QueryName(..))
 import Go.Net.HTTP as HTTP
 
 main :: Effect Unit
-main = launchAff_ do
+main = launchIO_ do
   log "listening on :8080"
   failure <- HTTP.listenAndServe (Address ":8080") \request ->
     pure (HTTP.ok ("hello " <> fromMaybe "stranger" (HTTP.query (QueryName "name") request)))
@@ -332,7 +332,8 @@ main = do
 ```
 
 Writes aren't buffered, so there's nothing to flush, and they come out in the order you make them,
-mixed with `log` too. `readChunk` waits in `Aff` for the next piece of standard input.
+mixed with `log` too. `readChunk` blocks its `IO` thread until the next piece of standard input
+arrives, such as a key press.
 
 ### Text and bytes
 
@@ -374,22 +375,27 @@ Exec.run ((command (Program "sh") [ Arg "-c", Arg "echo $GREETING" ])
   { environment = Inherited [ { name: EnvName "GREETING", value: EnvValue "moin" } ] })
 ```
 
-`run` holds up the whole program until the command ends. `runAff` waits in `Aff` instead, so a
-spinner or a server in the same program keeps going:
+`run` blocks until the command ends, like Go's `cmd.Run`. Want a few at once? `start` gives you the
+running `Process`, and `wait` blocks only its own `IO` thread, like `cmd.Wait`, so these two sleep
+at the same time:
 
 ```purescript
-Exec.runAff (command (Program "sleep") [ Arg "2" ])
+sleep seconds = do
+  process <- Exec.start (command (Program "sleep") [ Arg seconds ]) # liftEffect
+  traverse Exec.wait process
+
+both <- mapConcurrently sleep [ "2", "2" ]
 ```
+
+`kill` ends a started `Process`, and every thread that `wait`s for it gets the same output.
 
 Pick where each stream goes with `stdin`, `stdout` and `stderr`. `Parent` passes a stream through to
 your own, `Capture` collects it in the result:
 
 ```purescript
-Exec.runAff ((command (Program "gum") [ Arg "choose", Arg "red", Arg "blue" ])
+Exec.run ((command (Program "gum") [ Arg "choose", Arg "red", Arg "blue" ])
   { stdin = ParentStdin, stderr = Parent })
 ```
-
-`start` gives you the running `Process` to `wait` for or `kill`.
 
 For programs that talk to the user, like an editor or `git commit`, `runInteractive` hands them your
 terminal and gives you back their exit code:
@@ -400,25 +406,35 @@ Exec.runInteractive (command (Program "vim") [ Arg "notes.md" ])
 
 ## go-http
 
-The example at the top is a whole server. A handler is `Request -> Aff Response`, and so is the
-client: `get` and `send` wait in `Aff`. Bodies come as `String` or, with `bodyBytes` and
-`responseBodyBytes`, as `Bytes`.
+The example at the top is a whole server. It's Go's `net/http`, and it blocks like it:
+`listenAndServe` holds its thread for as long as it serves, `get` and `send` hold theirs until the
+whole response is there, and `shutdown` until the requests in flight are answered. Bodies come as
+`String` or, with `bodyBytes` and `responseBodyBytes`, as `Bytes`.
 
-### Handlers take turns
+### A thread per request
 
-PureScript in `Aff` runs one piece at a time, just like on JavaScript's event loop, so while one
-handler waits for a database, another server or a `delay`, the next request gets going. A `Ref` is
-safe between two waits:
+A handler is `Request -> IO Response`, and Go runs each request's handler on a goroutine of its
+own. So handlers really run at the same time, and one that waits for a database, another server or
+a `threadDelay` blocks only its own request. Share state between them in an `IORef` or `MVar`, not
+a `Ref`:
 
 ```purescript
-count <- Ref.new 0
-HTTP.start (Address ":8080") \_ -> do
-  visits <- liftEffect (Ref.modify (_ + 1) count)
+count <- newIORef 0
+server <- HTTP.start (Address ":8080") (visitor count) # liftEffect
+
+visitor count _ = do
+  visits <- atomicModifyIORef' count \seen -> (seen + 1) /\ (seen + 1)
   pure (HTTP.ok ("visitor " <> show visits))
 ```
 
 A handler can call another server, even one in the same program, without anything getting stuck.
-Got work for every core? `toAff` it into `IO`.
+
+### Still in Aff?
+
+`getAff`, `sendAff`, `shutdownAff`, `listenAndServeAff` and `fromAffHandler` (for `start`), and
+`Exec.runAff`, `Exec.waitAff` and `Stdio.readChunkAff`, keep `Aff` programs compiling, with a
+deprecation warning. Each is `toAff` of the blocking one, so you can do that yourself too:
+`toAff (HTTP.get url)`.
 
 ## go-time
 

@@ -331,10 +331,12 @@ spec = describe "Go.IO" do
       either message (const "no exception") outcome `shouldEqual` "from the Effect"
 
     it "runs IO from inside an HTTP handler" do
-      server <- liftEffect (HTTP.start (Address "127.0.0.1:0") \_ -> HTTP.ok <<< show <$> toAff (sum <$> mapConcurrently (pure <<< (_ * 2)) (Array.range 1 10)))
-        >>= either (liftEffect <<< throw <<< show) pure
-      answer <- HTTP.get (URL ("http://" <> un Address (HTTP.serverAddress server) <> "/")) >>= either (liftEffect <<< throw <<< show) pure
-      HTTP.shutdown server
+      answer <- toAff do
+        server <- HTTP.start (Address "127.0.0.1:0") (\_ -> HTTP.ok <<< show <<< sum <$> mapConcurrently (pure <<< (_ * 2)) (Array.range 1 10)) # liftEffect
+          >>= either (throwIO <<< error <<< show) pure
+        answer <- HTTP.get (URL ("http://" <> un Address (HTTP.serverAddress server) <> "/")) >>= either (throwIO <<< error <<< show) pure
+        HTTP.shutdown server
+        pure answer
       HTTP.status answer `shouldEqual` Status 200
       HTTP.responseBody answer `shouldEqual` "110"
 
