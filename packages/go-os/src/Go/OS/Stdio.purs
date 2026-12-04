@@ -3,6 +3,7 @@ module Go.OS.Stdio
   , readAllBytes
   , forEachLine
   , readChunk
+  , readChunkAff
   , writeStdout
   , writeStdoutBytes
   , writeStderr
@@ -16,9 +17,12 @@ import Prelude
 import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
 import Effect (Effect)
-import Effect.Aff (Aff, makeAff, nonCanceler)
+import Effect.Aff (Aff)
 import Go.Bytes (Bytes)
 import Go.Error (GoError)
+import Go.IO (toAff)
+import Go.IO.Internal (IO(..))
+import Prim.TypeError (class Warn, Text)
 
 -- | Reads standard input to its end, as UTF-8 text.
 readAll :: Effect (Either GoError String)
@@ -34,10 +38,19 @@ forEachLine :: (String -> Effect Unit) -> Effect (Either GoError Unit)
 forEachLine handle = forEachLineImpl Left (Right unit) handle
 
 -- | Waits for the next piece of standard input and returns what arrived, such as a single key
--- | press when the terminal is in raw mode. `Nothing` means the input has ended. The fiber waits,
--- | the program doesn't. A character split between two reads comes whole with the second.
-readChunk :: Aff (Either GoError (Maybe String))
-readChunk = makeAff \resolve -> readChunkImpl Left (Right Nothing) (Right <<< Just) (resolve <<< Right) $> nonCanceler
+-- | press when the terminal is in raw mode. `Nothing` means the input has ended. It blocks this
+-- | thread, as a read in Go does, and other threads keep running. A character split between two
+-- | reads comes whole with the second. Threads reading at once each get different pieces.
+readChunk :: IO (Either GoError (Maybe String))
+readChunk = IO (readChunkImpl Left (Right Nothing) (Right <<< Just))
+
+foreign import readChunkImpl :: forall r. (GoError -> r) -> r -> (String -> r) -> Effect r
+
+-- | `readChunk` for `Aff`, on a thread of its own so that other fibers keep going.
+readChunkAff
+  :: Warn (Text "Go.OS.Stdio.readChunkAff is deprecated: readChunk blocks in IO; from Aff, toAff readChunk")
+  => Aff (Either GoError (Maybe String))
+readChunkAff = toAff readChunk
 
 -- | Writes the text to standard output as it is, without adding a newline. Writes aren't
 -- | buffered, so there is nothing to flush, and they interleave with `Effect.Console.log` in
@@ -68,8 +81,6 @@ stdoutIsTerminal = stdoutIsTerminalImpl
 foreign import readAllImpl :: forall r. (GoError -> r) -> (String -> r) -> Effect r
 foreign import readAllBytesImpl :: forall r. (GoError -> r) -> (Bytes -> r) -> Effect r
 foreign import forEachLineImpl :: forall r. (GoError -> r) -> r -> (String -> Effect Unit) -> Effect r
-foreign import readChunkImpl
-  :: forall r. (GoError -> r) -> r -> (String -> r) -> (r -> Effect Unit) -> Effect Unit
 foreign import writeStdoutImpl :: forall r. (GoError -> r) -> r -> String -> Effect r
 foreign import writeStdoutBytesImpl :: forall r. (GoError -> r) -> r -> Bytes -> Effect r
 foreign import writeStderrImpl :: forall r. (GoError -> r) -> r -> String -> Effect r

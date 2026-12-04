@@ -18,8 +18,12 @@ import Effect.Aff (Aff, launchAff_)
 import Effect.Class (liftEffect)
 import Effect.Console (log)
 import Effect.Exception (throw)
+import Effect.Exception as Exception
 import Go.Bytes as Bytes
+import Data.Tuple.Nested ((/\))
 import Go.FilePath (FilePath(..))
+import Go.IO (launchIO_, throwIO)
+import Go.IO.Async (concurrently)
 import Go.OS (EnvName(..), EnvValue(..), ExitCode(..))
 import Go.OS as OS
 import Go.OS.Exec (Environment(..), Output, Program(..), Stdin(..), command)
@@ -51,8 +55,12 @@ spec = describe "Go.OS.Stdio" do
     output <- asChild "chunks" "größe ✓"
     output.stdout `shouldEqual` "größe ✓|end"
 
-  it "hands each piece of standard input to one of two fibers reading at once" do
+  it "hands each piece of standard input to one of two threads reading at once" do
     output <- asChild "two readers" manyCharacters
+    output.stdout `shouldEqual` show (String.length manyCharacters)
+
+  it "still reads a piece at a time in Aff with the deprecated readChunkAff, fibers sharing the input" do
+    output <- asChild "two fibers" manyCharacters
     output.stdout `shouldEqual` show (String.length manyCharacters)
 
   it "sees a pipe, not a terminal" do
@@ -84,8 +92,9 @@ child = OS.lookupEnv childMode >>= case _ of
     stdin <- Stdio.stdinIsTerminal
     stdout <- Stdio.stdoutIsTerminal
     ran (Stdio.writeStdout ("stdin " <> show stdin <> ", stdout " <> show stdout))
-  Just (EnvValue "chunks") -> launchAff_ echoChunks $> true
-  Just (EnvValue "two readers") -> launchAff_ readTogether $> true
+  Just (EnvValue "chunks") -> launchIO_ echoChunks $> true
+  Just (EnvValue "two readers") -> launchIO_ readTogether $> true
+  Just (EnvValue "two fibers") -> launchAff_ readTogetherInAff $> true
   Just (EnvValue "order") -> do
     log "a"
     _ <- Stdio.writeStdout "b\n"
@@ -96,12 +105,19 @@ child = OS.lookupEnv childMode >>= case _ of
   echoChunks = Stdio.readChunk >>= case _ of
     Right (Just text) -> (Stdio.writeStdout text # liftEffect) *> echoChunks
     Right Nothing -> void (Stdio.writeStdout "|end" # liftEffect)
-    Left error -> throw (show error) # liftEffect
+    Left error -> throwIO (Exception.error (show error))
   readTogether = do
-    texts <- parSequence [ drain "", drain "" ]
-    void (Stdio.writeStdout (show (sum (map String.length texts))) # liftEffect)
+    first /\ second <- concurrently (drain "") (drain "")
+    void (Stdio.writeStdout (show (String.length first + String.length second)) # liftEffect)
   drain seen = Stdio.readChunk >>= case _ of
     Right (Just text) -> drain (seen <> text)
+    Right Nothing -> pure seen
+    Left error -> throwIO (Exception.error (show error))
+  readTogetherInAff = do
+    texts <- parSequence [ drainInAff "", drainInAff "" ]
+    void (Stdio.writeStdout (show (sum (map String.length texts))) # liftEffect)
+  drainInAff seen = Stdio.readChunkAff >>= case _ of
+    Right (Just text) -> drainInAff (seen <> text)
     Right Nothing -> pure seen
     Left error -> throw (show error) # liftEffect
 
