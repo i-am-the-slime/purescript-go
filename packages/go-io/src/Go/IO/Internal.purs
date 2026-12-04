@@ -1,11 +1,12 @@
 -- | The representation of `Go.IO`'s `IO`, for the modules that build `IO` actions out of Go
--- | foreign functions. Wrapping an arbitrary `Effect` this way runs it off the event loop, which
--- | is only safe for code that touches no Aff or `Ref`; programs use `Go.IO`. The console is
--- | safe: Iris's console locks its state, so `Go.IO.Console` prints from any thread.
+-- | foreign functions. An `IO` action is an `Effect` that runs on a goroutine of its own, so
+-- | wrapping one, as `liftEffect` does, runs it right there, in parallel with Aff fibers and other
+-- | threads. The console is safe: Iris's console locks its state, so `Go.IO.Console` prints from
+-- | any thread.
 -- |
 -- | `IO` is also the type of a callback that Go calls on a goroutine of its own, such as an HTTP
--- | handler: it gets at the event loop with `liftEffect`. A callback typed `Effect` is only ever
--- | called right away, on the goroutine that called the foreign.
+-- | handler. A callback typed `Effect` is only ever called right away, on the goroutine that
+-- | called the foreign.
 module Go.IO.Internal
   ( IO(..)
   , ParIO(..)
@@ -27,8 +28,8 @@ import Effect (Effect)
 import Effect.Class (class MonadEffect)
 import Effect.Exception (Error, throwException)
 
--- | An action that runs on a goroutine of its own, off the event loop, in parallel with other
--- | `IO` threads.
+-- | An action that runs on a goroutine of its own, in parallel with other `IO` threads and with
+-- | Aff fibers.
 newtype IO a = IO (Effect a)
 
 derive instance Newtype (IO a) _
@@ -39,18 +40,14 @@ derive newtype instance Bind IO
 derive newtype instance Monad IO
 derive newtype instance MonadRec IO
 
--- | `liftEffect` waits for the program's event loop, where `Ref`s and `Aff` live, runs the
--- | `Effect` there and comes back with its result. So `Ref`s work inside `IO` as they do in
--- | `Aff`. Keep it short: while it runs, no fiber does. An exception it throws is thrown in the
--- | `IO` action.
+-- | `liftEffect` runs the `Effect` right on the thread, at no cost: Iris compiles it to the
+-- | `Effect`'s own code. An exception it throws is thrown in the `IO` action.
 -- |
--- | Each `liftEffect` is a trip to the event loop and back, about 80 ns. Logging needs none:
--- | `Go.IO.Console`'s `log` prints right from the thread. Keep state a hot loop updates in an
--- | `IORef`, which an `IO` thread changes without leaving its goroutine.
+-- | The `Effect` runs in parallel with Aff fibers and other threads, not on the event loop. A
+-- | `Ref` that an `IO` thread and fibers (or two threads) both change is a data race; share an
+-- | `IORef`, an `MVar` or a `Chan` instead. Starting a fiber with `launchAff` is safe.
 instance MonadEffect IO where
-  liftEffect action = IO (liftEffectImpl action)
-
-foreign import liftEffectImpl :: forall a. Effect a -> Effect a
+  liftEffect action = IO action
 
 instance MonadThrow Error IO where
   throwError error = IO (throwException error)

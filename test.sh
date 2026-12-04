@@ -13,7 +13,7 @@ go_module() {
   echo
   echo "go 1.27.0"
   echo
-  echo "require github.com/i-am-the-slime/iris-go v0.9.35"
+  echo "require github.com/i-am-the-slime/iris-go v0.9.37"
   if [ -n "${IRIS_GO:-}" ]; then
     echo
     echo "replace github.com/i-am-the-slime/iris-go => $IRIS_GO"
@@ -33,3 +33,10 @@ go_module go-parallel >"$PARALLEL/go.mod"
 (cd "$HERE" && "$IRIS" go --package go-specs --entry Test.Parallel.Main.main "$PARALLEL")
 (cd "$PARALLEL" && go mod tidy && go build -race -o parallel .)
 "$PARALLEL/parallel"
+
+FIBERS="$HERE/out-fibers"
+mkdir -p "$FIBERS"
+go_module go-fibers >"$FIBERS/go.mod"
+(cd "$HERE" && "$IRIS" go --package go-specs --entry Test.Fibers.Main.main "$FIBERS")
+(cd "$FIBERS" && go mod tidy && go build -race -o fibers .)
+"$FIBERS/fibers"

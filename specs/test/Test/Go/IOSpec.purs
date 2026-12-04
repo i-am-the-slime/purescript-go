@@ -20,7 +20,7 @@ import Data.String as String
 import Data.Time.Duration (Milliseconds(..))
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
-import Effect.Aff (Aff, launchAff_, makeAff, nonCanceler)
+import Effect.Aff (Aff, delay, launchAff_, makeAff, nonCanceler)
 import Effect.Class (liftEffect)
 import Effect.Class.Console (log)
 import Effect.Exception (error, message, throw)
@@ -315,16 +315,16 @@ spec = describe "Go.IO" do
       output.stderr `shouldSatisfy` String.contains (String.Pattern "panic: launch boom")
       output.exitCode `shouldNotEqual` ExitCode 0
 
-  describe "the event loop" do
-    it "lets 32 IO threads modify a Ref 1000 times each through liftEffect" do
-      ref <- liftEffect (Ref.new 0)
-      toAff (forConcurrently_ (Array.range 1 32) \_ -> for_ (Array.range 1 1000) \_ -> Ref.modify_ (_ + 1) ref # liftEffect)
-      liftEffect (Ref.read ref) >>= (_ `shouldEqual` 32000)
+  describe "liftEffect" do
+    it "runs the Effect on the thread, for a Ref the thread keeps to itself" do
+      sums <- toAff (forConcurrently (Array.range 1 32) \_ -> sumOnTheThread 1000)
+      sums `shouldEqual` Array.replicate 32 500500
 
-    it "lifts an Effect into IO with liftEffect" do
-      ref <- liftEffect (Ref.new 0)
-      toAff (forConcurrently_ (Array.range 1 10) \n -> liftEffect (Ref.modify_ (_ + n) ref))
-      liftEffect (Ref.read ref) >>= (_ `shouldEqual` 55)
+    it "launches a fiber from a thread, which runs one at a time with the others" do
+      launched <- liftEffect (Ref.new 0)
+      toAff (forConcurrently_ (Array.range 1 8) \_ -> for_ (Array.range 1 100) \_ -> launchAff_ (Ref.modify_ (_ + 1) launched # liftEffect) # liftEffect)
+      waitUntil 800 launched
+      liftEffect (Ref.read launched) >>= (_ `shouldEqual` 800)
 
     it "rethrows an exception of the Effect in IO" do
       outcome <- toAff (try (throw "from the Effect" # liftEffect))
@@ -448,3 +448,16 @@ child = OS.lookupEnv childMode >>= case _ of
     launchIO_ (throwIO (error "launch boom"))
     pure true
   _ -> pure false
+
+-- | Adds 1 to n in a `Ref` that only this thread sees.
+sumOnTheThread :: Int -> IO Int
+sumOnTheThread n = do
+  total <- Ref.new 0 # liftEffect
+  for_ (Array.range 1 n) \index -> Ref.modify_ (_ + index) total # liftEffect
+  Ref.read total # liftEffect
+
+-- | Waits for fibers launched elsewhere to count up to the target.
+waitUntil :: Int -> Ref.Ref Int -> Aff Unit
+waitUntil target counter = do
+  current <- liftEffect (Ref.read counter)
+  when (current < target) (delay (Milliseconds 1.0) *> waitUntil target counter)

@@ -3,17 +3,8 @@ package ffi
 import (
 	"strconv"
 
-	"github.com/i-am-the-slime/iris-go/eventloop"
 	"github.com/i-am-the-slime/iris-go/exception"
 )
-
-// LiftEffectImpl waits for the event loop, runs the effect there and returns its result; an
-// exception it throws is rethrown on this goroutine.
-func LiftEffectImpl[A any](effect func() A) A {
-	var value A
-	eventloop.Turn(func() { value = effect() })
-	return value
-}
 
 // CatchImpl runs the action and hands whatever it panics with to the handler as an Error.
 func CatchImpl[A any](handler func(exception.Error) A, action func() A) A {

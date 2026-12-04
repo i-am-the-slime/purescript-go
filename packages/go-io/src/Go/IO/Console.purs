@@ -1,6 +1,6 @@
--- | `Effect.Console` for `IO`: prints right from the thread, without a trip to the event loop.
+-- | `Effect.Console` for `IO`: prints right from the thread.
 -- | Iris's console locks its state, so threads printing at the same time each print whole lines.
--- | `Effect.Class.Console` works in `IO` too, through `liftEffect`, and waits for the event loop.
+-- | `Effect.Class.Console` works in `IO` too, through `liftEffect`.
 module Go.IO.Console
   ( log
   , logShow

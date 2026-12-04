@@ -5,3 +5,4 @@
 /examples/*/.spago/
 /examples/*/output/
 /examples/*/spago.lock
+/out-fibers/

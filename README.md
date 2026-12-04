@@ -90,7 +90,7 @@ and `spago build` go the JavaScript way and complain about missing foreign modul
 
 ## go-io
 
-If you know Haskell's `IO`, this is that. `IO` actions run on goroutines, off the event loop, so
+If you know Haskell's `IO`, this is that. `IO` actions run on goroutines, beside your `Aff` fibers, so
 they really run at the same time, on every core:
 
 ```purescript
@@ -238,15 +238,13 @@ the whole throws right away, without waiting for the rest.
 - `toAff` runs an `IO` action from `Aff`. The fiber waits, the event loop doesn't: other fibers and
   HTTP handlers keep going.
 - `liftEffect` runs an `Effect` from inside `IO`, so `Effect.Class.Console.log` just works in `IO`.
-  In a program that uses `Aff` anywhere (`launchAff_`, an `AVar`, a `Promise`, also inside a
-  library), it waits for the program's main event loop and runs the `Effect` there, where the
-  fibers live. Keep these short, no fiber runs while one does. Each trip to the event loop and back
-  costs about 80 ns, so a hot loop keeps its state in an `IORef`, which never leaves the thread's
-  goroutine. Without any `Aff` there are no fibers to wait for, and `liftEffect` runs the `Effect`
-  right there on the thread, at the same time as the others.
+  It runs right there on the thread, at the same time as the other threads and the fibers, and costs
+  nothing: it compiles to the `Effect`'s own code. So a `Ref` that a thread and a fiber both change
+  is a data race, as it would be between two threads. Share an `IORef`, an `MVar` or a `Chan`
+  instead. Starting a fiber with `launchAff_` from a thread is fine.
 - `launchIO_` starts an `IO` action from `Effect`, like `launchAff_` does for `Aff`, and returns
-  right away. `launchIO action callback` hands the callback an `Either Error a` on the event loop
-  once the action is done.
+  right away. `launchIO action callback` hands the callback an `Either Error a` on the action's
+  thread once it's done.
 
 ### Different from GHC
 
@@ -259,7 +257,7 @@ the whole throws right away, without waiting for the rest.
   return an `Array`, not any `Traversable`.
 - The program doesn't wait for its threads. Wait for them with an `MVar` or `Async`.
 - `unsafePerformEffect` inside `IO` is as unsupported as `unsafePerformIO` is risky in Haskell: the
-  `Effect` runs on whatever goroutine evaluates it, off the event loop.
+  `Effect` runs on whatever goroutine evaluates it.
 - No STM.
 
 ### Errors are values

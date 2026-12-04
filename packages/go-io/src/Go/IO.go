@@ -78,7 +78,7 @@ func LaunchIOImpl[A any](action func() A, succeeded func(A), failed func(excepti
 }
 
 // LaunchImpl runs the action on a goroutine of its own and returns right away. Until it's done it
-// keeps the program running. An exception it throws is rethrown on the event loop, where nothing
+// keeps the program running. An exception it throws is rethrown on that goroutine, where nothing
 // catches it: it ends the program as an uncaught Go panic.
 func LaunchImpl(action func()) {
 	retire := eventloop.Hold()
@@ -88,7 +88,7 @@ func LaunchImpl(action func()) {
 			return struct{}{}
 		})
 		if failed {
-			eventloop.Turn(func() { panic(failure) })
+			panic(failure)
 		}
 		retire()
 	}()

@@ -1,4 +1,4 @@
--- | Haskell's `IO` for Go: actions that run on goroutines, off the event loop, truly in
+-- | Haskell's `IO` for Go: actions that run on goroutines, beside the Aff fibers, truly in
 -- | parallel. `toAff` runs one from `Aff`, `launchIO` starts one from `Effect`, and `liftEffect`
 -- | runs an `Effect` from inside one.
 module Go.IO
@@ -94,8 +94,8 @@ toAff action = makeAff \resolve -> toAffImpl action (resuming resolve <<< Right)
 foreign import toAffImpl :: forall a. IO a -> (a -> IO Unit) -> (Error -> IO Unit) -> Effect Unit
 
 -- | Starts the action on a thread of its own and returns right away, as `launchAff` does. The
--- | callback gets its outcome on the event loop once it's done, and until then the program keeps
--- | running.
+-- | callback gets its outcome on the action's thread once it's done, and until then the program
+-- | keeps running.
 launchIO :: forall a. IO a -> (Either Error a -> Effect Unit) -> Effect Unit
 launchIO action handle = launchIOImpl action (handling <<< Right) (handling <<< Left)
   where
@@ -104,7 +104,7 @@ launchIO action handle = launchIOImpl action (handling <<< Right) (handling <<< 
 foreign import launchIOImpl :: forall a. IO a -> (a -> IO Unit) -> (Error -> IO Unit) -> Effect Unit
 
 -- | Starts the action on a thread of its own and returns right away, as `launchAff_` does. An
--- | exception the action doesn't catch is rethrown on the event loop and ends the program.
+-- | exception the action doesn't catch ends the program.
 launchIO_ :: IO Unit -> Effect Unit
 launchIO_ = launchImpl
 
