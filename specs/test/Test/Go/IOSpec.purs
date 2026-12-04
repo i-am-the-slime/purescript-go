@@ -28,7 +28,7 @@ import Effect.Now (now)
 import Effect.Ref as Ref
 import Go.FilePath (FilePath(..))
 import Go.IO (IO, catch, evaluate, forkIO, getNumCapabilities, launchIO, launchIO_, threadDelay, throwIO, toAff, try)
-import Go.IO.Async (concurrently, concurrently_, forConcurrently, forConcurrently_, mapConcurrently, mapConcurrently_, race, replicateConcurrently)
+import Go.IO.Async (concurrently, concurrently_, forConcurrently, forConcurrently_, mapConcurrently, mapConcurrently_, pooledForConcurrently, pooledForConcurrentlyN, pooledForConcurrentlyN_, pooledForConcurrently_, pooledMapConcurrently, pooledMapConcurrentlyN, pooledMapConcurrentlyN_, pooledMapConcurrently_, race, replicateConcurrently)
 import Go.IO.Chan (newChan, receive, sendAll)
 import Go.IO.IORef (atomicModifyIORef', modifyIORef, newIORef, readIORef, writeIORef)
 import Go.IO.MVar (modifyMVar_, newEmptyMVar, newMVar, putMVar, readMVar, takeMVar, withMVar)
@@ -180,6 +180,63 @@ spec = describe "Go.IO" do
       winner <- toAff (race (threadDelay (Milliseconds 300.0) $> 1) (pure "fast"))
       winner `shouldEqual` Right "fast"
 
+  describe "pooled Async" do
+    it "returns every result, in order" do
+      results <- toAff do
+        bounded <- pooledMapConcurrentlyN 3 (\n -> threadDelay (Milliseconds (Int.toNumber (10 - n))) $> n * n) (Array.range 1 9)
+        perCore <- pooledForConcurrently (Array.range 1 100) (\n -> pure (n * n))
+        pure { bounded, perCore }
+      results.bounded `shouldEqual` map (\n -> n * n) (Array.range 1 9)
+      results.perCore `shouldEqual` map (\n -> n * n) (Array.range 1 100)
+
+    it "runs as many at once as it is allowed, and no more" do
+      atMostFour <- toAff (mostAtOnce \f -> pooledMapConcurrentlyN_ 4 f (Array.range 1 20))
+      atMostFour `shouldEqual` 4
+
+    it "runs as many at once as there are cores" do
+      cores <- toAff getNumCapabilities
+      atMostCores <- toAff (mostAtOnce \f -> pooledMapConcurrently_ f (Array.range 1 (cores * 3)))
+      atMostCores `shouldEqual` cores
+
+    it "runs one at a time when allowed fewer than one" do
+      atMostOne <- toAff (mostAtOnce \f -> pooledForConcurrentlyN_ 0 (Array.range 1 5) f)
+      atMostOne `shouldEqual` 1
+
+    it "starts no more threads than there are elements" do
+      results <- toAff (pooledForConcurrentlyN 100 [ 1, 2, 3 ] \n -> pure (n * 10))
+      atMostThree <- toAff (mostAtOnce \f -> pooledMapConcurrentlyN_ 100 f [ 1, 2, 3 ])
+      results `shouldEqual` [ 10, 20, 30 ]
+      atMostThree `shouldEqual` 3
+
+    it "has a free thread take the next element, so a slow one holds up only its own thread" do
+      started <- liftEffect now
+      _ <- toAff (pooledMapConcurrentlyN_ 2 threadDelay ([ Milliseconds 400.0 ] <> Array.replicate 10 (Milliseconds 40.0)))
+      finished <- liftEffect now
+      (diff finished started :: Milliseconds) `shouldSatisfy` (_ < Milliseconds 600.0)
+
+    it "works out f x on its threads" do
+      inParallel \items -> do
+        mapped <- toAff (timedIO (pooledMapConcurrently (\n -> pure (spin n)) items))
+        forked <- toAff (timedIO (pooledForConcurrently_ items \n -> pure (spin n)))
+        pure [ mapped, forked ]
+
+    it "throws the first exception of its threads" do
+      outcome <- toAffAttempt (pooledMapConcurrentlyN 2 (\n -> if n == 3 then throwIO (error "three") else threadDelay (Milliseconds 50.0) $> n) (Array.range 1 5))
+      outcome `shouldEqual` Left "three"
+
+    it "takes no more elements once one has thrown" do
+      started <- toAff do
+        seen <- newIORef []
+        _ <- try (pooledForConcurrentlyN_ 1 (Array.range 1 5) \n -> modifyIORef seen (_ <> [ n ]) *> when (n == 2) (throwIO (error "two")))
+        readIORef seen
+      started `shouldEqual` [ 1, 2 ]
+
+    it "maps nothing over an empty array" do
+      results <- toAff (pooledMapConcurrently (\n -> pure (n + 1)) [])
+      bounded <- toAff (pooledMapConcurrentlyN 4 (\n -> pure (n + 1)) [])
+      results `shouldEqual` ([] :: Array Int)
+      bounded `shouldEqual` ([] :: Array Int)
+
   describe "ParIO" do
     it "runs both sides of <*> at the same time" do
       handshake <- toAff do
@@ -312,6 +369,19 @@ inParallel measure = do
     alone <- timed (toAff (spinning work))
     times <- measure (Array.replicate workers work)
     times `shouldSatisfy` Array.all (_ < alone * Int.toNumber workers * 0.6)
+
+-- | The most calls of the function that ran at the same time, when `run` makes them. Each call
+-- | holds its place for 30 milliseconds, long enough for the others to start meanwhile.
+mostAtOnce :: forall a. ((a -> IO Unit) -> IO Unit) -> IO Int
+mostAtOnce run = do
+  running <- newIORef 0
+  most <- newIORef 0
+  run \_ -> do
+    nowRunning <- atomicModifyIORef' running \count -> (count + 1) /\ (count + 1)
+    atomicModifyIORef' most \seen -> max seen nowRunning /\ unit
+    threadDelay (Milliseconds 30.0)
+    atomicModifyIORef' running \count -> (count - 1) /\ unit
+  readIORef most
 
 -- | How long the action takes, in milliseconds.
 timedIO :: forall a. IO a -> IO Number

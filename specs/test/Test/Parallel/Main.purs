@@ -12,7 +12,7 @@ import Effect.Exception (error)
 import Data.Maybe (Maybe(..))
 import Data.Tuple.Nested ((/\))
 import Go.IO (IO, forkIO, launchIO_, threadDelay, threadDelayWith, throwIO)
-import Go.IO.Async (concurrently_, forConcurrently_, race)
+import Go.IO.Async (concurrently_, forConcurrently_, pooledMapConcurrentlyN, race)
 import Go.IO.Chan (newBufferedChan, newChan, sendAll)
 import Go.IO.Context (background, cancel, withCancel)
 import Go.IO.Internal (IO(..))
@@ -33,6 +33,9 @@ main = launchIO_ do
   interrupted <- interruptWaits
   log ("a cancel woke " <> show interrupted <> " waiting threads")
   unless (interrupted == 3) (throwIO (error "a wait missed its cancel"))
+  squares <- pooledMapConcurrentlyN 4 (\n -> pure (n * n)) (Array.range 1 10_000)
+  log ("4 pooled threads squared " <> show (Array.length squares) <> " numbers")
+  unless (squares == map (\n -> n * n) (Array.range 1 10_000)) (throwIO (error "the pool lost or reordered a result"))
 
 -- | Eight threads send records on one buffered channel; the reader selects between it and a
 -- | context that a ninth thread cancels once everything is read.

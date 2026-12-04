@@ -26,6 +26,14 @@ module Go.IO.Async
   , mapConcurrently_
   , forConcurrently
   , forConcurrently_
+  , pooledMapConcurrently
+  , pooledMapConcurrently_
+  , pooledForConcurrently
+  , pooledForConcurrently_
+  , pooledMapConcurrentlyN
+  , pooledMapConcurrentlyN_
+  , pooledForConcurrentlyN
+  , pooledForConcurrentlyN_
   , replicateConcurrently
   , replicateConcurrently_
   ) where
@@ -33,13 +41,17 @@ module Go.IO.Async
 import Prelude
 
 import Control.Alt ((<|>))
+import Control.Monad.Rec.Class (Step(..), tailRecM)
 import Control.Parallel (parallel, sequential)
 import Data.Array as Array
 import Data.Either (Either(..), either)
-import Data.Maybe (Maybe)
+import Data.Maybe (Maybe, maybe)
+import Data.Traversable (for)
+import Data.Tuple (snd)
 import Data.Tuple.Nested (type (/\), (/\))
 import Effect.Exception (Error)
-import Go.IO (IO, forkFinally, throwIO)
+import Go.IO (IO, forkFinally, getNumCapabilities, onException, throwIO)
+import Go.IO.IORef (IORef, atomicModifyIORef', newIORef, writeIORef)
 import Go.IO.Internal (both_, forArrayConcurrently_, mapArrayConcurrently)
 import Go.IO.MVar (MVar, newEmptyMVar, putMVar, readMVar, tryReadMVar)
 
@@ -82,6 +94,11 @@ race_ left right = void (race left right)
 
 -- | Runs `f` on every element at the same time, each on a thread of its own, and returns the
 -- | results in order. If any throws, this throws the first exception as soon as it happens.
+-- |
+-- | Every element gets its thread right away, however many there are, so the calls of `f` can
+-- | wait for each other, through an `MVar` say. For CPU-bound work over many elements, that
+-- | means thousands of half-done calls holding their memory while Go takes turns between them:
+-- | `pooledMapConcurrently` runs only as many at once as there are cores.
 mapConcurrently :: forall a b. (a -> IO b) -> Array a -> IO (Array b)
 mapConcurrently = mapArrayConcurrently
 
@@ -93,6 +110,71 @@ forConcurrently = flip mapConcurrently
 
 forConcurrently_ :: forall a b. Array a -> (a -> IO b) -> IO Unit
 forConcurrently_ = flip mapConcurrently_
+
+-- | `mapConcurrently` with as many threads as Go runs at once (`getNumCapabilities`, the number
+-- | of cores by default), for CPU-bound work: each thread takes the next element as soon as it is
+-- | done with one, so a slow element holds up only its own thread. The results come back in
+-- | order.
+-- |
+-- | If `f` throws, this throws the first exception as soon as it happens. The other threads
+-- | finish the element they are on, as `mapConcurrently`'s do, and take no more.
+-- |
+-- | Calls of `f` that wait for each other can wait forever here: the one they wait for may not
+-- | have a thread yet. Use `mapConcurrently` for those.
+pooledMapConcurrently :: forall a b. (a -> IO b) -> Array a -> IO (Array b)
+pooledMapConcurrently f elements = do
+  cores <- getNumCapabilities
+  pooledMapConcurrentlyN cores f elements
+
+pooledMapConcurrently_ :: forall a b. (a -> IO b) -> Array a -> IO Unit
+pooledMapConcurrently_ f elements = do
+  cores <- getNumCapabilities
+  pooledMapConcurrentlyN_ cores f elements
+
+pooledForConcurrently :: forall a b. Array a -> (a -> IO b) -> IO (Array b)
+pooledForConcurrently = flip pooledMapConcurrently
+
+pooledForConcurrently_ :: forall a b. Array a -> (a -> IO b) -> IO Unit
+pooledForConcurrently_ = flip pooledMapConcurrently_
+
+-- | `pooledMapConcurrently` with at most `threads` threads; fewer than one counts as one.
+pooledMapConcurrentlyN :: forall a b. Int -> (a -> IO b) -> Array a -> IO (Array b)
+pooledMapConcurrentlyN threads f elements = do
+  jobs <- for elements \element -> (element /\ _) <$> newEmptyMVar
+  pooledMapConcurrentlyN_ threads doJob jobs
+  for jobs (readMVar <<< snd)
+  where
+  doJob (element /\ result) = f element >>= putMVar result
+
+pooledMapConcurrentlyN_ :: forall a b. Int -> (a -> IO b) -> Array a -> IO Unit
+pooledMapConcurrentlyN_ threads f elements = do
+  queue <- queueUp elements
+  replicateConcurrently_ threadCount (workThrough queue)
+  where
+  threadCount = min (Array.length elements) (max 1 threads)
+  workThrough queue = tailRecM (\_ -> takeNext queue >>= maybe allDone (doNext queue)) unit
+  allDone = pure (Done unit)
+  doNext queue element = (f element `onException` closeQueue queue) $> Loop unit
+
+pooledForConcurrentlyN :: forall a b. Int -> Array a -> (a -> IO b) -> IO (Array b)
+pooledForConcurrentlyN threads = flip (pooledMapConcurrentlyN threads)
+
+pooledForConcurrentlyN_ :: forall a b. Int -> Array a -> (a -> IO b) -> IO Unit
+pooledForConcurrentlyN_ threads = flip (pooledMapConcurrentlyN_ threads)
+
+-- | The elements a pool works through, and the position of the next one to hand out.
+type Queue a = { elements :: Array a, next :: IORef Int }
+
+queueUp :: forall a. Array a -> IO (Queue a)
+queueUp elements = newIORef 0 <#> { elements, next: _ }
+
+-- | The next element, for one thread only. `Nothing` once all are handed out.
+takeNext :: forall a. Queue a -> IO (Maybe a)
+takeNext queue = atomicModifyIORef' queue.next (\position -> (position + 1) /\ position) <#> Array.index queue.elements
+
+-- | Hands out no more elements, once one has thrown.
+closeQueue :: forall a. Queue a -> IO Unit
+closeQueue queue = writeIORef queue.next (Array.length queue.elements)
 
 -- | Runs the action that many times at the same time.
 replicateConcurrently :: forall a. Int -> IO a -> IO (Array a)
