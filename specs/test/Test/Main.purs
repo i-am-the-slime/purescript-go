@@ -11,6 +11,7 @@ import Test.Go.IOSpec as IOSpec
 import Test.Go.Net.EventStreamSpec as EventStreamSpec
 import Test.Go.Net.HTTPSpec as HTTPSpec
 import Test.Go.OS.ExecSpec as ExecSpec
+import Test.Go.OS.ExecLinesSpec as ExecLinesSpec
 import Test.Go.OS.FileSpec as FileSpec
 import Test.Go.OS.StdioSpec as StdioSpec
 import Test.Go.MapSpec as MapSpec
@@ -36,6 +37,7 @@ specs = do
   OSSpec.spec
   FileSpec.spec
   ExecSpec.spec
+  ExecLinesSpec.spec
   StdioSpec.spec
   BytesSpec.spec
   HashSpec.spec
