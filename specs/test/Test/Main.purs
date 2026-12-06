@@ -8,6 +8,7 @@ import Test.Go.Crypto.HashSpec as HashSpec
 import Test.Go.Encoding.CSVSpec as CSVSpec
 import Test.Go.IO.ChannelSpec as ChannelSpec
 import Test.Go.IOSpec as IOSpec
+import Test.Go.Net.EventStreamSpec as EventStreamSpec
 import Test.Go.Net.HTTPSpec as HTTPSpec
 import Test.Go.OS.ExecSpec as ExecSpec
 import Test.Go.OS.FileSpec as FileSpec
@@ -42,6 +43,7 @@ specs = do
   FilepathSpec.spec
   TimeSpec.spec
   HTTPSpec.spec
+  EventStreamSpec.spec
   IOSpec.spec
   ChannelSpec.spec
   MapSpec.spec

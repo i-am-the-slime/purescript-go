@@ -73,6 +73,7 @@
         "core": {
           "dependencies": [
             "aff",
+            "datetime",
             "effect",
             "either",
             "go-bytes",

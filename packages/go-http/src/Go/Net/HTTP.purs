@@ -44,6 +44,15 @@ module Go.Net.HTTP
   , getAff
   , sendAff
   , fromAffHandler
+  , EventSink
+  , EventName(..)
+  , EventData(..)
+  , eventStream
+  , withPings
+  , sendEvent
+  , sendData
+  , ping
+  , streamContext
   ) where
 
 import Prelude
@@ -51,11 +60,13 @@ import Prelude
 import Data.Either (Either(..), either)
 import Data.Maybe (Maybe(..))
 import Data.Newtype (class Newtype, un)
+import Data.Time.Duration (Milliseconds(..))
 import Effect (Effect)
 import Effect.Aff (Aff, attempt)
 import Go.Bytes (Bytes)
 import Go.Error (GoError)
 import Go.IO (throwIO, toAff, try)
+import Go.IO.Context (Context)
 import Go.IO.Internal (IO(..))
 import Prim.TypeError (class Warn, Text)
 
@@ -155,7 +166,8 @@ start address handler = startImpl Left Right (un Address address) (answer handle
 serverAddress :: Server -> Address
 serverAddress server = Address (serverAddressImpl server)
 
--- | Stops listening and blocks this thread until the requests in flight are answered.
+-- | Stops listening and blocks this thread until the requests in flight are answered. Open event
+-- | streams see their `streamContext` done, and end once their producers return.
 shutdown :: Server -> IO Unit
 shutdown server = IO (shutdownImpl server)
 
@@ -314,3 +326,65 @@ runningAsFiber :: AffHandler -> Handler
 runningAsFiber handler request = IO (runHereImpl (attempt (handler request))) >>= either throwIO pure
 
 foreign import runHereImpl :: forall a. Aff a -> Effect a
+
+-- | Where an event stream's producer sends events: the open response to one client, such as a
+-- | browser's `EventSource`.
+foreign import data EventSink :: Type
+
+-- | What an `EventSource` listens for with `addEventListener`.
+newtype EventName = EventName String
+
+derive instance Newtype EventName _
+derive newtype instance Eq EventName
+derive newtype instance Show EventName
+
+-- | What an event carries, as text. Each of its lines goes out as a `data:` line, and the browser
+-- | joins them back with `\n`.
+newtype EventData = EventData String
+
+derive instance Newtype EventData _
+derive newtype instance Eq EventData
+derive newtype instance Show EventData
+
+-- | A response that stays open and sends Server-Sent Events: `200`, `text/event-stream`, its
+-- | headers sent right away. The producer runs on the request's thread once they are, and sends
+-- | each event the moment it hands it over. The stream ends when the producer returns, and the
+-- | producer learns that the client hung up, or that the server is shutting down, from a send that
+-- | returns `false` or from `streamContext`.
+eventStream :: (EventSink -> IO Unit) -> Response
+eventStream producer = eventStreamImpl producer
+
+foreign import eventStreamImpl :: (EventSink -> IO Unit) -> Response
+
+-- | An event stream that also sends a `: ping` comment at the interval while it's open, so that
+-- | proxies and browsers keep a quiet stream alive. Other responses stay as they are.
+withPings :: Milliseconds -> Response -> Response
+withPings (Milliseconds interval) answer = withPingsImpl interval answer
+
+foreign import withPingsImpl :: Number -> Response -> Response
+
+-- | Sends an event with a name, and flushes it. `false` once the client is gone, and then forever.
+sendEvent :: EventSink -> EventName -> EventData -> IO Boolean
+sendEvent sink name eventData = IO (sendEventImpl sink (un EventName name) (un EventData eventData))
+
+foreign import sendEventImpl :: EventSink -> String -> String -> Effect Boolean
+
+-- | Sends an event without a name, an EventSource's `message`, and flushes it. `false` once the
+-- | client is gone.
+sendData :: EventSink -> EventData -> IO Boolean
+sendData sink eventData = IO (sendDataImpl sink (un EventData eventData))
+
+foreign import sendDataImpl :: EventSink -> String -> Effect Boolean
+
+-- | Sends a `: ping` comment, which an `EventSource` ignores. `false` once the client is gone.
+ping :: EventSink -> IO Boolean
+ping sink = IO (pingImpl sink)
+
+foreign import pingImpl :: EventSink -> Effect Boolean
+
+-- | Done once the client hangs up, the server shuts down or the producer returns. Wait on it with
+-- | `threadDelayWith` or `Go.IO.Select`, to stop waiting for news nobody will read.
+streamContext :: EventSink -> Context
+streamContext sink = streamContextImpl sink
+
+foreign import streamContextImpl :: EventSink -> Context

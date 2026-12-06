@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/i-am-the-slime/iris-go/aff"
@@ -16,11 +17,19 @@ import (
 
 type Request = *http.Request
 
-// ResponseType is what a handler answers with. Adding a header copies it.
+// ResponseType is what a handler answers with. Adding a header copies it. A response with a
+// stream writes no body: it runs the stream once its headers are sent.
 type ResponseType struct {
 	status int
 	header http.Header
 	body   []byte
+	stream *eventStream
+}
+
+// eventStream is the producer of an event-stream response, and how often it pings.
+type eventStream struct {
+	produce func(EventSink)
+	pings   time.Duration
 }
 
 type Server struct {
@@ -40,7 +49,7 @@ type ClientResponse struct {
 // ListenAndServeImpl serves on the calling thread, as http.ListenAndServe does, and returns why
 // the server stopped.
 func ListenAndServeImpl(address string, handler func(*http.Request) ResponseType) error {
-	return http.ListenAndServe(address, serve(handler))
+	return http.ListenAndServe(address, serve(handler, context.Background()))
 }
 
 // StartImpl listens and serves in the background, keeping the program running until
@@ -50,7 +59,9 @@ func StartImpl[R any](failed func(error) R, started func(Server) R, address stri
 	if err != nil {
 		return failed(err)
 	}
-	server := &http.Server{Handler: serve(handler)}
+	stopping, stop := context.WithCancel(context.Background())
+	server := &http.Server{Handler: serve(handler, stopping)}
+	server.RegisterOnShutdown(stop)
 	running := Server{server: server, listener: listener, retire: eventloop.Hold(), stopped: &sync.Once{}}
 	go server.Serve(listener)
 	return started(running)
@@ -112,7 +123,7 @@ func ResponseBytesImpl(status int, body []byte) ResponseType {
 func WithHeaderImpl(name string, value string, response ResponseType) ResponseType {
 	header := response.header.Clone()
 	header.Add(name, value)
-	return ResponseType{status: response.status, header: header, body: response.body}
+	return ResponseType{status: response.status, header: header, body: response.body, stream: response.stream}
 }
 
 type Header struct {
@@ -188,14 +199,19 @@ func ResponseBodyImpl(response ClientResponse) string { return text(response.bod
 func ResponseBodyBytesImpl(response ClientResponse) []byte { return response.body }
 
 // serve calls the handler, an IO action, on each request's goroutine and waits there for the
-// response.
-func serve(handler func(*http.Request) ResponseType) http.Handler {
+// response. An event stream runs there too, until its producer is done, the client is gone or
+// the server is stopping.
+func serve(handler func(*http.Request) ResponseType, stopping context.Context) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		response := handler(request)
 		for name, values := range response.header {
 			for _, value := range values {
 				writer.Header().Add(name, value)
 			}
+		}
+		if response.stream != nil {
+			streamEvents(writer, request, response.status, *response.stream, stopping)
+			return
 		}
 		writer.WriteHeader(response.status)
 		writer.Write(response.body)
@@ -220,4 +236,139 @@ func text(data []byte) string {
 		data = data[width:]
 	}
 	return decoded.String()
+}
+
+// EventSink is where an event-stream producer sends events: the open response of one client.
+type EventSink = *eventSink
+
+type eventSink struct {
+	writer     io.Writer
+	controller *http.ResponseController
+	ctx        context.Context
+	cancel     context.CancelFunc
+	lock       sync.Mutex
+}
+
+// EventStreamImpl is a response that sends events as the producer hands them over.
+func EventStreamImpl(produce func(EventSink)) ResponseType {
+	return ResponseType{status: http.StatusOK, header: http.Header{}, stream: &eventStream{produce: produce}}
+}
+
+// WithPingsImpl makes an event stream send a comment every so many milliseconds, so that proxies
+// and browsers keep a quiet stream open. Other responses stay as they are.
+func WithPingsImpl(milliseconds float64, response ResponseType) ResponseType {
+	if response.stream == nil {
+		return response
+	}
+	pinging := *response.stream
+	pinging.pings = time.Duration(milliseconds * float64(time.Millisecond))
+	response.stream = &pinging
+	return response
+}
+
+// streamEvents sends the headers at once, then runs the producer on this goroutine. Its context
+// is done once the client hangs up or the server is stopping, and once the producer returns. A
+// send from a thread the producer left behind then writes nothing, as net/http forbids writing
+// after the handler returns.
+func streamEvents(writer http.ResponseWriter, request *http.Request, status int, stream eventStream, stopping context.Context) {
+	ctx, cancel := context.WithCancel(request.Context())
+	stopWatching := context.AfterFunc(stopping, cancel)
+	defer stopWatching()
+	headers := writer.Header()
+	headers.Set("Content-Type", "text/event-stream")
+	headers.Set("Cache-Control", "no-cache")
+	headers.Set("X-Accel-Buffering", "no")
+	writer.WriteHeader(status)
+	sink := &eventSink{writer: writer, controller: http.NewResponseController(writer), ctx: ctx, cancel: cancel}
+	defer sink.close()
+	if sink.controller.Flush() != nil {
+		return
+	}
+	if stream.pings > 0 {
+		pinged := make(chan struct{})
+		go sink.ping(stream.pings, pinged)
+		defer func() { <-pinged }()
+		defer sink.close()
+	}
+	stream.produce(sink)
+}
+
+// close ends the stream, waiting for a write in progress.
+func (sink *eventSink) close() {
+	sink.lock.Lock()
+	defer sink.lock.Unlock()
+	sink.cancel()
+}
+
+// write sends the frame and flushes it, and says whether the client is still there.
+func (sink *eventSink) write(frame []byte) bool {
+	sink.lock.Lock()
+	defer sink.lock.Unlock()
+	if sink.ctx.Err() != nil {
+		return false
+	}
+	if _, err := sink.writer.Write(frame); err != nil {
+		return false
+	}
+	if err := sink.controller.Flush(); err != nil {
+		return false
+	}
+	return sink.ctx.Err() == nil
+}
+
+func (sink *eventSink) ping(every time.Duration, pinged chan<- struct{}) {
+	defer close(pinged)
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-sink.ctx.Done():
+			return
+		case <-ticker.C:
+			if !sink.write([]byte(": ping\n\n")) {
+				return
+			}
+		}
+	}
+}
+
+// SendEventImpl sends an event with a name, the `event` an EventSource listens for.
+func SendEventImpl(sink EventSink, name string, data string) bool {
+	var frame strings.Builder
+	frame.WriteString("event: ")
+	frame.WriteString(oneLine(name))
+	frame.WriteString("\n")
+	writeData(&frame, data)
+	return sink.write([]byte(frame.String()))
+}
+
+// SendDataImpl sends an event without a name, a `message` to an EventSource.
+func SendDataImpl(sink EventSink, data string) bool {
+	var frame strings.Builder
+	writeData(&frame, data)
+	return sink.write([]byte(frame.String()))
+}
+
+func PingImpl(sink EventSink) bool { return sink.write([]byte(": ping\n\n")) }
+
+func StreamContextImpl(sink EventSink) context.Context { return sink.ctx }
+
+// writeData writes a `data:` field for each line, ending the event with a blank line. CR, LF and
+// CRLF all end a line, as they do for an EventSource.
+func writeData(frame *strings.Builder, data string) {
+	for _, line := range lines(data) {
+		frame.WriteString("data: ")
+		frame.WriteString(line)
+		frame.WriteString("\n")
+	}
+	frame.WriteString("\n")
+}
+
+func lines(text string) []string {
+	return strings.Split(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"), "\n")
+}
+
+// oneLine drops line breaks from an event name, which would otherwise end its field.
+func oneLine(text string) string {
+	return strings.NewReplacer("\r", "", "\n", "").Replace(text)
 }

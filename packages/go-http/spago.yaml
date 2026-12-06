@@ -3,6 +3,7 @@ package:
   description: Go's net/http server and client for PureScript compiled to Go with Iris
   dependencies:
     - aff
+    - datetime
     - effect
     - either
     - go-bytes
