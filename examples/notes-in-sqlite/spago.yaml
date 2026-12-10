@@ -1,0 +1,42 @@
+package:
+  name: notes-in-sqlite
+  dependencies:
+    - arrays
+    - datetime
+    - effect
+    - either
+    - foldable-traversable
+    - go-config
+    - go-io
+    - go-os
+    - go-sql
+    - maybe
+    - newtype
+    - prelude
+    - strings
+    - yoga-json
+    - yoga-sql-types
+workspace:
+  packageSet:
+    url: https://raw.githubusercontent.com/rowtype-yoga/purescript-go-package-sets/go-0.1.18-20261201/packages.json
+  extraPackages:
+    go-bytes:
+      git: https://github.com/i-am-the-slime/purescript-go.git
+      ref: v0.10.0
+      subdir: packages/go-bytes
+    go-config:
+      git: https://github.com/i-am-the-slime/purescript-go.git
+      ref: v0.10.0
+      subdir: packages/go-config
+    go-io:
+      git: https://github.com/i-am-the-slime/purescript-go.git
+      ref: v0.10.0
+      subdir: packages/go-io
+    go-os:
+      git: https://github.com/i-am-the-slime/purescript-go.git
+      ref: v0.10.0
+      subdir: packages/go-os
+    go-sql:
+      git: https://github.com/i-am-the-slime/purescript-go.git
+      ref: v0.10.0
+      subdir: packages/go-sql

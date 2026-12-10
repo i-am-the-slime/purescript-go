@@ -44,6 +44,29 @@
           "dependencies": []
         }
       },
+      "go-config": {
+        "path": "packages/go-config",
+        "core": {
+          "dependencies": [
+            "arrays",
+            "effect",
+            "either",
+            "foldable-traversable",
+            "foreign",
+            "go-io",
+            "go-os",
+            "maybe",
+            "newtype",
+            "prelude",
+            "strings",
+            "tuples",
+            "yoga-json"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
       "go-crypto": {
         "path": "packages/go-crypto",
         "core": {
@@ -285,9 +308,11 @@
             "exceptions",
             "exitcodes",
             "foldable-traversable",
+            "foreign",
             "go-archive",
             "go-bytes",
             "go-compress",
+            "go-config",
             "go-crypto",
             "go-csv",
             "go-encoding",
@@ -300,6 +325,7 @@
             "go-signal",
             "go-slog",
             "go-spec",
+            "go-sql",
             "go-strings",
             "go-time",
             "go-websocket",
@@ -316,8 +342,38 @@
             "spec",
             "strings",
             "tailrec",
-            "tuples"
+            "tuples",
+            "yoga-json",
+            "yoga-sql-types"
           ]
+        }
+      },
+      "go-sql": {
+        "path": "packages/go-sql",
+        "core": {
+          "dependencies": [
+            "aff",
+            "arrays",
+            "bifunctors",
+            "datetime",
+            "effect",
+            "either",
+            "foldable-traversable",
+            "foreign",
+            "go-bytes",
+            "go-io",
+            "go-os",
+            "heterogeneous",
+            "maybe",
+            "newtype",
+            "ordered-collections",
+            "prelude",
+            "yoga-json",
+            "yoga-sql-types"
+          ]
+        },
+        "test": {
+          "dependencies": []
         }
       },
       "go-strings": {
@@ -982,7 +1038,37 @@
         "zipperarray": "2.0.0"
       }
     },
-    "extra_packages": {}
+    "extra_packages": {
+      "yoga-json": "5.2.1",
+      "yoga-sql-types": {
+        "git": "https://github.com/rowtype-yoga/purescript-yoga-sql-types.git",
+        "ref": "v0.3.0",
+        "dependencies": [
+          "arrays",
+          "bifunctors",
+          "either",
+          "foldable-traversable",
+          "foreign",
+          "foreign-object",
+          "heterogeneous",
+          "identity",
+          "lists",
+          "maybe",
+          "newtype",
+          "nullable",
+          "ordered-collections",
+          "partial",
+          "prelude",
+          "record",
+          "safe-coerce",
+          "transformers",
+          "tuples",
+          "typelevel-prelude",
+          "unsafe-coerce",
+          "yoga-json"
+        ]
+      }
+    }
   },
   "packages": {
     "aff": {
@@ -1353,6 +1439,20 @@
         "unfoldable"
       ]
     },
+    "heterogeneous": {
+      "type": "registry",
+      "version": "0.7.0",
+      "integrity": "sha256-pQwcFvhWL8noktxaoD7FlLs2F2lYf3QHoyO0VOWO3I0=",
+      "dependencies": [
+        "either",
+        "foldable-traversable",
+        "functors",
+        "prelude",
+        "record",
+        "tuples",
+        "variant"
+      ]
+    },
     "identity": {
       "type": "registry",
       "version": "6.0.0",
@@ -1380,6 +1480,31 @@
       "integrity": "sha256-HyoT1I5qIHRq8RSZji6zZDvqnpVjLw748utrKwZtqsw=",
       "dependencies": [
         "control",
+        "prelude"
+      ]
+    },
+    "js-bigints": {
+      "type": "registry",
+      "version": "2.2.1",
+      "integrity": "sha256-r1rE6Olv5b3JrP32lY2uKJ+eBRTsrVnC983K8VWwqe4=",
+      "dependencies": [
+        "integers",
+        "maybe",
+        "prelude"
+      ]
+    },
+    "js-date": {
+      "type": "registry",
+      "version": "8.0.0",
+      "integrity": "sha256-DNQrp4xYc8o80jtxo0aOkUeXGi6h0Xidkk2ZQ8Y4l5Y=",
+      "dependencies": [
+        "datetime",
+        "effect",
+        "enums",
+        "foreign",
+        "functions",
+        "integers",
+        "maybe",
         "prelude"
       ]
     },
@@ -1893,6 +2018,104 @@
       "version": "6.0.0",
       "integrity": "sha256-0L1QsaY20OILjfU5TV72d3U/tSjhmL9hJ32WMp857Lk=",
       "dependencies": []
+    },
+    "variant": {
+      "type": "registry",
+      "version": "8.0.0",
+      "integrity": "sha256-Ydrgl8liWEwYQOWW76PdZtg3vxKpoKgsnmFyTLgZkoU=",
+      "dependencies": [
+        "control",
+        "enums",
+        "foldable-traversable",
+        "lists",
+        "maybe",
+        "partial",
+        "prelude",
+        "type-equality",
+        "unsafe-coerce"
+      ]
+    },
+    "yoga-json": {
+      "type": "registry",
+      "version": "5.2.1",
+      "integrity": "sha256-12I7qIf27oKV/D/YRcHtGpN8n7GQ0Bm3uzvI4ZjOQrs=",
+      "dependencies": [
+        "arrays",
+        "bifunctors",
+        "control",
+        "datetime",
+        "effect",
+        "either",
+        "exceptions",
+        "foldable-traversable",
+        "foreign",
+        "foreign-object",
+        "free",
+        "identity",
+        "integers",
+        "js-bigints",
+        "js-date",
+        "lists",
+        "maybe",
+        "newtype",
+        "nullable",
+        "numbers",
+        "ordered-collections",
+        "partial",
+        "prelude",
+        "record",
+        "safe-coerce",
+        "strings",
+        "transformers",
+        "tuples",
+        "typelevel-prelude",
+        "unsafe-coerce",
+        "variant",
+        "yoga-tree"
+      ]
+    },
+    "yoga-sql-types": {
+      "type": "git",
+      "url": "https://github.com/rowtype-yoga/purescript-yoga-sql-types.git",
+      "rev": "a65dc29f8aae53b89254deafd620ae12e1c84e3a",
+      "dependencies": [
+        "arrays",
+        "bifunctors",
+        "either",
+        "foldable-traversable",
+        "foreign",
+        "foreign-object",
+        "heterogeneous",
+        "identity",
+        "lists",
+        "maybe",
+        "newtype",
+        "nullable",
+        "ordered-collections",
+        "partial",
+        "prelude",
+        "record",
+        "safe-coerce",
+        "transformers",
+        "tuples",
+        "typelevel-prelude",
+        "unsafe-coerce",
+        "yoga-json"
+      ]
+    },
+    "yoga-tree": {
+      "type": "registry",
+      "version": "1.0.0",
+      "integrity": "sha256-s8rIVEQkRi1VrMc92T9ceXcY0X6r5A4QqT6f7GgmDQI=",
+      "dependencies": [
+        "arrays",
+        "control",
+        "foldable-traversable",
+        "free",
+        "maybe",
+        "prelude",
+        "tailrec"
+      ]
     }
   }
 }

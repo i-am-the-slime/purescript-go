@@ -1,0 +1,24 @@
+package:
+  name: go-config
+  description: .env files, YAML (gopkg.in/yaml.v3) and TOML (BurntSushi/toml) for PureScript compiled to Go with Iris
+  dependencies:
+    - arrays
+    - effect
+    - either
+    - foldable-traversable
+    - foreign
+    - go-io
+    - go-os
+    - maybe
+    - newtype
+    - prelude
+    - strings
+    - tuples
+    - yoga-json
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-config

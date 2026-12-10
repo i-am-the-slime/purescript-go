@@ -17,8 +17,10 @@ package:
       - exitcodes
       - foldable-traversable
       - go-archive
+      - foreign
       - go-bytes
       - go-compress
+      - go-config
       - go-crypto
       - go-csv
       - go-encoding
@@ -31,6 +33,7 @@ package:
       - go-signal
       - go-slog
       - go-spec
+      - go-sql
       - go-strings
       - go-time
       - go-websocket
@@ -48,3 +51,5 @@ package:
       - strings
       - tailrec
       - tuples
+      - yoga-json
+      - yoga-sql-types

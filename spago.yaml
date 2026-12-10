@@ -1,3 +1,31 @@
 workspace:
   packageSet:
     registry: 73.2.0
+  extraPackages:
+    yoga-json: 5.2.1
+    yoga-sql-types:
+      git: https://github.com/rowtype-yoga/purescript-yoga-sql-types.git
+      ref: v0.3.0
+      dependencies:
+        - arrays
+        - bifunctors
+        - either
+        - foldable-traversable
+        - foreign
+        - foreign-object
+        - heterogeneous
+        - identity
+        - lists
+        - maybe
+        - newtype
+        - nullable
+        - ordered-collections
+        - partial
+        - prelude
+        - record
+        - safe-coerce
+        - transformers
+        - tuples
+        - typelevel-prelude
+        - unsafe-coerce
+        - yoga-json

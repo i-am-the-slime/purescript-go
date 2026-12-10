@@ -1,0 +1,29 @@
+package:
+  name: go-sql
+  description: Go's database/sql with SQLite (modernc.org/sqlite, no cgo) for PureScript compiled to Go with Iris
+  dependencies:
+    - aff
+    - arrays
+    - bifunctors
+    - datetime
+    - effect
+    - either
+    - foldable-traversable
+    - foreign
+    - go-bytes
+    - go-io
+    - go-os
+    - heterogeneous
+    - maybe
+    - newtype
+    - ordered-collections
+    - prelude
+    - yoga-json
+    - yoga-sql-types
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-sql

@@ -1,0 +1,14 @@
+# Where the notes go, and the notes to store on every run.
+defaults: &defaults
+  timeoutMs: 2000
+  maxOpenConnections: 4
+
+database:
+  <<: *defaults
+  path: notes.db
+
+notes:
+  - title: Buy milk
+    tags: [errand]
+  - title: Try go-sql
+    tags: [work, go]

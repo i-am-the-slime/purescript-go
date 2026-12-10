@@ -7,6 +7,8 @@ import Test.Go.Archive.ArchiveSpec as ArchiveSpec
 import Test.Go.BytesSpec as BytesSpec
 import Test.Go.Compress.CompressSpec as CompressSpec
 import Test.Go.Encoding.BaseSpec as BaseSpec
+import Test.Go.ConfigSpec as ConfigSpec
+import Test.Go.Database.SQLSpec as SQLSpec
 import Test.Go.Crypto.HashSpec as HashSpec
 import Test.Go.Encoding.CSVSpec as CSVSpec
 import Test.Go.IO.ChannelSpec as ChannelSpec
@@ -69,3 +71,5 @@ specs = do
   SignalSpec.spec
   SlogSpec.spec
   OptparseSpec.spec
+  SQLSpec.spec
+  ConfigSpec.spec

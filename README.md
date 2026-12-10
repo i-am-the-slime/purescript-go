@@ -53,6 +53,8 @@ hello Mark
 | `go-optparse` | `Go.Options.Applicative` | [optparse](https://pursuit.purescript.org/packages/purescript-optparse)'s `execParser`, on Go's `os` |
 | `go-slog` | `Go.Log.Slog` | structured logs with `log/slog`, as text or JSON |
 | `go-signal` | `Go.OS.Signal` | Ctrl-C, `kill` and a graceful shutdown |
+| `go-sql` | `Go.Database.SQL`, `Go.Database.SQL.SQLite`, `Go.Database.SQL.Typed` | `database/sql` and SQLite without cgo, rows read into records |
+| `go-config` | `Go.Config`, `Go.Config.DotEnv`, `Go.Config.YAML`, `Go.Config.TOML` | `.env` files, YAML and TOML, read into records |
 | `go-spec` | `Test.Spec.Runner.Go` | run purescript-spec specs and exit with their result |
 
 Take what you need, each one brings along the ones it builds on.
@@ -67,6 +69,8 @@ Take what you need, each one brings along the ones it builds on.
 - [chat-relay](examples/chat-relay): a WebSocket chat room in one binary. The server relays every
   message to everyone else, each connection on its own thread, and the same binary is a terminal
   client too.
+- [notes-in-sqlite](examples/notes-in-sqlite): reads its settings from `config.yaml` and `.env`
+  and stores notes in SQLite, all of them in one transaction.
 
 ## Installing
 
@@ -1072,6 +1076,171 @@ grace period, and `Forced` if a second signal came first. In the last two cases 
 still finishing, so `exit` if you don't want to wait for it. `shutdownGracefullyAff` does the same
 in `Aff`, with `closeAff`, and kills a stop that takes too long. The whole program is
 [tiny-service](examples/tiny-service).
+
+## go-sql
+
+Go's `database/sql`, with SQLite built in. The SQLite is [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite),
+SQLite translated to Go, so there's no cgo and your binary still cross-compiles:
+
+```purescript
+module Main where
+
+import Prelude
+
+import Data.Either (Either(..))
+import Data.Foldable (for_)
+import Effect (Effect)
+import Effect.Class (liftEffect)
+import Go.Database.SQL (Constraint(..), SQL(..), SQLError(..))
+import Go.Database.SQL as SQL
+import Go.Database.SQL.SQLite as SQLite
+import Go.Database.SQL.Typed (executeMutation, executeSql)
+import Go.IO (launchIO_)
+import Go.IO.Console (log)
+import Yoga.SQL.Types (int, sql, str, (^))
+
+type Person = { name :: String, age :: Int }
+
+main :: Effect Unit
+main = launchIO_ do
+  opened <- SQLite.openInMemory # liftEffect
+  for_ opened \db -> do
+    _ <- SQL.execute (SQL "CREATE TABLE people (name TEXT PRIMARY KEY, age INTEGER NOT NULL)") [] db
+    for_ [ { name: "Ada", age: 36 }, { name: "Grace", age: 85 }, { name: "Ada", age: 37 } ] \person ->
+      executeMutation insert person db >>= case _ of
+        Right _ -> pure unit
+        Left (ConstraintViolation PrimaryKey _) -> log (person.name <> " is already there")
+        Left error -> log (show error)
+    people <- executeSql @_ @Person olderThan { age: 40 } db
+    log (show people)
+  where
+  insert = sql ("INSERT INTO people VALUES (" ^ str @"name" ^ ", " ^ int @"age" ^ ")")
+  olderThan = sql ("SELECT name, age FROM people WHERE age > " ^ int @"age")
+```
+
+```
+Ada is already there
+(Right [{ age: 85, name: "Grace" }])
+```
+
+Queries are [yoga-sql-types](https://github.com/rowtype-yoga/purescript-yoga-sql-types)' typed
+ones: the record you pass has a field for each parameter, and rows come back read by yoga-json.
+`executeSql`, `executeSqlOne` and `executeMutation` are named and ordered like yoga-postgres's
+`TypedQuery`, and `Go.Database.SQL` has its `query`, `queryOne`, `execute`, `prepare`,
+`withTransaction` and friends, so code moves between Postgres and SQLite mostly by its imports.
+Write queries with `Yoga.SQL.Types`, whose parameters are SQLite's `?`. Unlike yoga-postgres,
+nothing throws: you get an `Either` with an `SQLError` that says which constraint broke, that the
+database was busy, or that the statement ran out of time.
+
+Statements are `IO`: each one blocks its thread until SQLite answers, like `database/sql` does, so
+threads query at the same time. From `Aff`, run them with `toAff`, and your other fibers keep
+going meanwhile. To have a killed fiber cancel its statement, give it a context that ends with the
+fiber:
+
+```purescript
+olderThan :: Int -> Connection -> Aff (Either QueryError (Array Person))
+olderThan age db = withCancelAff background \context ->
+  executeSql @_ @Person query { age } (withContext context db) # toAff
+  where
+  query = sql ("SELECT name, age FROM people WHERE age > " ^ int @"age")
+```
+
+Some more:
+
+- `withTransaction` runs an action in a transaction, on a `Connection` of its own. It commits a
+  `Right`, and rolls back a `Left` or an exception.
+- `prepare` a statement once and run it with `queryPrepared` or `executePrepared`, on a
+  transaction's `Connection` too.
+- `withTimeout (Milliseconds 500.0) db` cancels each statement that takes longer, with `TimedOut`,
+  and `withContext` runs them under a `Go.IO.Context`, failing with `Canceled` once it's done.
+- `setPoolSettings` sets how many connections the pool opens and keeps, and for how long.
+- `SQLite.open` opens a file, with foreign keys on and up to five seconds of waiting for another
+  writer. `SQLite.openInMemory` keeps exactly one connection, since each new one would be a new,
+  empty database.
+
+A row is a `Foreign` object of its columns. Integers come as `Int`s (64 bits here, so ids are
+safe), and those of a `BOOLEAN` column as `Boolean`s, since SQLite stores them as 0 and 1. A
+`DATETIME` comes as its RFC 3339 text, `NULL` as `null`, so `Maybe` fields work, and a blob as
+`Bytes` that `readBytes` reads. `bytesParameter` stores some.
+
+## go-config
+
+Settings from `.env`, YAML and TOML files, read into records with yoga-json:
+
+```purescript
+module Main where
+
+import Prelude
+
+import Data.Either (Either(..))
+import Data.Maybe (Maybe(..))
+import Data.Newtype (un)
+import Effect (Effect)
+import Effect.Class.Console (log)
+import Go.Config (ConfigError(..), Line(..))
+import Go.Config.DotEnv as DotEnv
+import Go.Config.YAML as YAML
+import Go.Error (ErrorMessage(..))
+import Go.FilePath (FilePath(..))
+import Go.OS (EnvName(..))
+import Go.OS as OS
+
+type Config = { server :: { host :: String, port :: Int }, admins :: Array String }
+
+main :: Effect Unit
+main = do
+  _ <- DotEnv.load (FilePath ".env")
+  token <- OS.lookupEnv (EnvName "API_TOKEN")
+  YAML.readFile @Config (FilePath "config.yaml") >>= case _ of
+    Right config -> log (config.server.host <> ":" <> show config.server.port <> ", token " <> show token)
+    Left (SyntaxError { line: Just (Line line), message }) -> log ("config.yaml:" <> show line <> ": " <> un ErrorMessage message)
+    Left error -> log (show error)
+```
+
+With this `config.yaml` and `.env`:
+
+```yaml
+defaults: &defaults
+  host: localhost
+  port: 8080
+server:
+  <<: *defaults
+  port: 9090
+admins: [ada, grace]
+```
+
+```bash
+API_TOKEN="s3cret" # not in git
+```
+
+```
+localhost:9090, token (Just "s3cret")
+```
+
+and with `host: [localhost` in the YAML:
+
+```
+config.yaml:2: did not find expected ',' or ']'
+```
+
+`Go.Config.YAML` reads with [yaml.v3](https://pkg.go.dev/gopkg.in/yaml.v3) and
+`Go.Config.TOML` with [BurntSushi/toml](https://pkg.go.dev/github.com/BurntSushi/toml). Both give
+you `decode` for a string, `readFile` for a file and `parse` for the `Foreign` itself, the one
+`JSON.parse` would make of the same data, with keys in the file's order. YAML's anchors, aliases
+and merge keys (`<<`) are resolved, and `parseDocuments` and `decodeDocuments` read every document
+of a `---` stream. Dates and times become their RFC 3339 text, a date on its own just the date.
+
+Integers are 64-bit `Int`s in the `Foreign`, exactly. A YAML integer beyond that becomes the
+nearest `Number`, and TOML refuses one. yoga-json reads an `Int` by way of a `Number`, though, so
+an `Int` field takes integers up to 2^53 exactly.
+
+Everything that goes wrong is a `ConfigError`: a `SyntaxError` with its line and, for TOML and
+`.env`, its column, a `DecodeError` with yoga-json's errors, or a `FileError`.
+
+`DotEnv.load` sets the file's variables that aren't set yet, so your shell wins, and
+`loadOverriding` sets them all. Values can be quoted, double quotes take `\n` and friends, `export `
+in front is fine, a `#` after a space starts a comment, and `${NAME}` or `$NAME` is a variable set
+before. `DotEnv.parse` gives you the variables without touching the environment.
 
 ## go-spec
 
