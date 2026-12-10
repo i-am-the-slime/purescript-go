@@ -68,11 +68,11 @@ func StartImpl[R any](failed func(error) R, started func(Server) R, address stri
 	return started(running)
 }
 
-type GoHandler = http.Handler
+type GoHandlerType = http.Handler
 
 // GoHandlerImpl is the handler as Go's http.Handler. Event streams on it end when their client
 // goes, as nothing shuts it down.
-func GoHandlerImpl(handler func(*http.Request) ResponseType) http.Handler {
+func GoHandlerImpl(handler func(*http.Request) ResponseType) GoHandlerType {
 	return serve(handler, context.Background())
 }
 
