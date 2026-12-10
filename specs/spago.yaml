@@ -31,6 +31,9 @@ package:
       - go-oauth
       - go-map
       - go-optparse
+      - go-otel
+      - go-prometheus
+      - go-diagnostics
       - go-os
       - go-signal
       - go-slog
@@ -40,6 +43,9 @@ package:
       - go-time
       - go-websocket
       - identity
+      - transformers
+      - variant
+      - yoga-om
       - integers
       - js-date
       - maybe

@@ -3,6 +3,7 @@ workspace:
     registry: 73.2.0
   extraPackages:
     yoga-json: 5.2.1
+    yoga-om: 2.2.1
     yoga-sql-types:
       git: https://github.com/rowtype-yoga/purescript-yoga-sql-types.git
       ref: v0.3.0

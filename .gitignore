@@ -6,3 +6,4 @@
 /examples/*/output/
 /examples/*/spago.lock
 /out-fibers/
+/out-observability/

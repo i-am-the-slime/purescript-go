@@ -57,6 +57,9 @@ hello Mark
 | `go-signal` | `Go.OS.Signal` | Ctrl-C, `kill` and a graceful shutdown |
 | `go-sql` | `Go.Database.SQL`, `Go.Database.SQL.SQLite`, `Go.Database.SQL.Typed` | `database/sql` and SQLite without cgo, rows read into records |
 | `go-config` | `Go.Config`, `Go.Config.DotEnv`, `Go.Config.YAML`, `Go.Config.TOML` | `.env` files, YAML and TOML, read into records |
+| `go-otel` | `Go.OTel`, `Go.OTel.Trace`, `Go.OTel.Metric`, `Go.OTel.Propagation`, `Go.OTel.Slog`, `Go.OTel.Exporter.Stdout`, `Go.OTel.Exporter.OTLPHttp`, `Go.OTel.Exporter.OTLPGrpc`, `Go.OTel.Exporter.Memory` | OpenTelemetry traces and metrics, W3C trace context across HTTP, logs that name their trace |
+| `go-prometheus` | `Go.Prometheus` | the metrics for Prometheus to scrape, with Go's runtime metrics |
+| `go-diagnostics` | `Go.Net.HTTP.Health`, `Go.Net.HTTP.PProf` | `/healthz`, `/readyz` and Go's pprof profiles for `go-http` servers |
 | `go-spec` | `Test.Spec.Runner.Go` | run purescript-spec specs and exit with their result |
 
 Take what you need, each one brings along the ones it builds on.
@@ -73,6 +76,9 @@ Take what you need, each one brings along the ones it builds on.
   client too.
 - [notes-in-sqlite](examples/notes-in-sqlite): reads its settings from `config.yaml` and `.env`
   and stores notes in SQLite, all of them in one transaction.
+- [observed-service](examples/observed-service): a service you can see into: a trace per request
+  that continues its caller's, metrics for Prometheus, logs that name their trace, health and
+  readiness, and pprof.
 
 ## Installing
 

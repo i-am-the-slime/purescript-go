@@ -1,0 +1,20 @@
+package:
+  name: go-diagnostics
+  description: Health and readiness endpoints and Go's pprof profiles for go-http servers, for PureScript compiled to Go with Iris
+  dependencies:
+    - arrays
+    - effect
+    - either
+    - foldable-traversable
+    - go-http
+    - go-io
+    - prelude
+    - strings
+    - tuples
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-diagnostics

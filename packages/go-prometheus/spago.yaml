@@ -1,0 +1,17 @@
+package:
+  name: go-prometheus
+  description: Prometheus metrics for PureScript compiled to Go with Iris, from go-otel's instruments, served on go-http
+  dependencies:
+    - effect
+    - either
+    - go-http
+    - go-io
+    - go-otel
+    - prelude
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-prometheus

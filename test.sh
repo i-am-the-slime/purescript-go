@@ -40,3 +40,11 @@ go_module go-fibers >"$FIBERS/go.mod"
 (cd "$HERE" && "$IRIS" go --package go-specs --entry Test.Fibers.Main.main "$FIBERS")
 (cd "$FIBERS" && go mod tidy && go build -race -o fibers .)
 "$FIBERS/fibers"
+
+# go-otel's specs install OpenTelemetry's globals once, so they run as a program of their own.
+OBSERVABILITY="$HERE/out-observability"
+mkdir -p "$OBSERVABILITY"
+go_module go-observability >"$OBSERVABILITY/go.mod"
+(cd "$HERE" && "$IRIS" go --package go-specs --entry Test.Observability.Main.main "$OBSERVABILITY")
+(cd "$OBSERVABILITY" && go mod tidy && go build -o observability .)
+"$OBSERVABILITY/observability"

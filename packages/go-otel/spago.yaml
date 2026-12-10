@@ -1,0 +1,28 @@
+package:
+  name: go-otel
+  description: OpenTelemetry tracing and metrics on the Go SDK for PureScript compiled to Go with Iris
+  dependencies:
+    - aff
+    - datetime
+    - effect
+    - either
+    - exceptions
+    - go-http
+    - go-io
+    - go-slog
+    - maybe
+    - newtype
+    - prelude
+    - record
+    - refs
+    - transformers
+    - tuples
+    - variant
+    - yoga-om
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-otel

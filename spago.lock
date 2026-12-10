@@ -104,6 +104,25 @@
           "dependencies": []
         }
       },
+      "go-diagnostics": {
+        "path": "packages/go-diagnostics",
+        "core": {
+          "dependencies": [
+            "arrays",
+            "effect",
+            "either",
+            "foldable-traversable",
+            "go-http",
+            "go-io",
+            "prelude",
+            "strings",
+            "tuples"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
       "go-encoding": {
         "path": "packages/go-encoding",
         "core": {
@@ -293,6 +312,49 @@
           "dependencies": []
         }
       },
+      "go-otel": {
+        "path": "packages/go-otel",
+        "core": {
+          "dependencies": [
+            "aff",
+            "datetime",
+            "effect",
+            "either",
+            "exceptions",
+            "go-http",
+            "go-io",
+            "go-slog",
+            "maybe",
+            "newtype",
+            "prelude",
+            "record",
+            "refs",
+            "transformers",
+            "tuples",
+            "variant",
+            "yoga-om"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
+      "go-prometheus": {
+        "path": "packages/go-prometheus",
+        "core": {
+          "dependencies": [
+            "effect",
+            "either",
+            "go-http",
+            "go-io",
+            "go-otel",
+            "prelude"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
       "go-signal": {
         "path": "packages/go-signal",
         "core": {
@@ -373,6 +435,7 @@
             "go-config",
             "go-crypto",
             "go-csv",
+            "go-diagnostics",
             "go-encoding",
             "go-exec",
             "go-http",
@@ -382,6 +445,8 @@
             "go-oauth",
             "go-optparse",
             "go-os",
+            "go-otel",
+            "go-prometheus",
             "go-signal",
             "go-slog",
             "go-spec",
@@ -403,8 +468,11 @@
             "spec",
             "strings",
             "tailrec",
+            "transformers",
             "tuples",
+            "variant",
             "yoga-json",
+            "yoga-om",
             "yoga-sql-types"
           ]
         }
@@ -482,6 +550,31 @@
             "maybe",
             "newtype",
             "prelude"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
+      "observed-service": {
+        "path": "examples/observed-service",
+        "core": {
+          "dependencies": [
+            "effect",
+            "either",
+            "go-diagnostics",
+            "go-http",
+            "go-io",
+            "go-otel",
+            "go-prometheus",
+            "go-slog",
+            "integers",
+            "maybe",
+            "newtype",
+            "prelude",
+            "strings",
+            "transformers",
+            "tuples"
           ]
         },
         "test": {
@@ -1105,6 +1198,7 @@
     },
     "extra_packages": {
       "yoga-json": "5.2.1",
+      "yoga-om": "2.2.1",
       "yoga-sql-types": {
         "git": "https://github.com/rowtype-yoga/purescript-yoga-sql-types.git",
         "ref": "v0.3.0",
@@ -1155,6 +1249,26 @@
         "tailrec",
         "transformers",
         "unsafe-coerce"
+      ]
+    },
+    "aff-retry": {
+      "type": "registry",
+      "version": "2.0.0",
+      "integrity": "sha256-rKZNcP4IKSyBFQBVzrCvE0ULoJt0N/uDLLJ0dPotr4k=",
+      "dependencies": [
+        "aff",
+        "arrays",
+        "datetime",
+        "effect",
+        "either",
+        "exceptions",
+        "integers",
+        "maybe",
+        "newtype",
+        "numbers",
+        "prelude",
+        "random",
+        "transformers"
       ]
     },
     "ansi": {
@@ -1908,6 +2022,16 @@
         "tuples"
       ]
     },
+    "random": {
+      "type": "registry",
+      "version": "6.0.0",
+      "integrity": "sha256-7sZRo6P9UIiXDZ9s2QL9T8h3wlIwLdQrR4+oZKOijQw=",
+      "dependencies": [
+        "effect",
+        "integers",
+        "prelude"
+      ]
+    },
     "record": {
       "type": "registry",
       "version": "4.0.0",
@@ -1915,6 +2039,19 @@
       "dependencies": [
         "functions",
         "prelude",
+        "unsafe-coerce"
+      ]
+    },
+    "record-studio": {
+      "type": "registry",
+      "version": "1.0.4",
+      "integrity": "sha256-CRnFvSXpDDzio+buibUxFU9zPZDd7/lzrYC1Ya3FuIw=",
+      "dependencies": [
+        "heterogeneous",
+        "lists",
+        "prelude",
+        "record",
+        "typelevel-prelude",
         "unsafe-coerce"
       ]
     },
@@ -2066,6 +2203,23 @@
         "type-equality"
       ]
     },
+    "uncurried-transformers": {
+      "type": "registry",
+      "version": "1.1.0",
+      "integrity": "sha256-AqqBMzVLzozVoDorE3QcVVRDkLd7O3624mRHCDnPhaI=",
+      "dependencies": [
+        "control",
+        "effect",
+        "either",
+        "functions",
+        "identity",
+        "prelude",
+        "safe-coerce",
+        "tailrec",
+        "transformers",
+        "tuples"
+      ]
+    },
     "unfoldable": {
       "type": "registry",
       "version": "6.0.0",
@@ -2137,6 +2291,38 @@
         "unsafe-coerce",
         "variant",
         "yoga-tree"
+      ]
+    },
+    "yoga-om": {
+      "type": "registry",
+      "version": "2.2.1",
+      "integrity": "sha256-nahYX6UD7/7chFM5hxGGVITSbiLXKb0gbP3PV8CvsXY=",
+      "dependencies": [
+        "aff",
+        "aff-retry",
+        "avar",
+        "console",
+        "control",
+        "datetime",
+        "effect",
+        "either",
+        "exceptions",
+        "functions",
+        "heterogeneous",
+        "maybe",
+        "newtype",
+        "parallel",
+        "prelude",
+        "record",
+        "record-studio",
+        "refs",
+        "tailrec",
+        "transformers",
+        "tuples",
+        "typelevel-prelude",
+        "uncurried-transformers",
+        "unsafe-coerce",
+        "variant"
       ]
     },
     "yoga-sql-types": {

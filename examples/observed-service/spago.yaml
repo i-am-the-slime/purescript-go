@@ -1,0 +1,18 @@
+package:
+  name: observed-service
+  dependencies:
+    - effect
+    - either
+    - integers
+    - tuples
+    - go-diagnostics
+    - go-http
+    - go-io
+    - go-otel
+    - go-prometheus
+    - go-slog
+    - maybe
+    - newtype
+    - prelude
+    - strings
+    - transformers
