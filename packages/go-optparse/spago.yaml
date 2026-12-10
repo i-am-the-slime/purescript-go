@@ -1,0 +1,19 @@
+package:
+  name: go-optparse
+  description: optparse's execParser for PureScript compiled to Go with Iris, on Go's os instead of Node's process
+  dependencies:
+    - effect
+    - enums
+    - exitcodes
+    - go-os
+    - newtype
+    - optparse
+    - prelude
+    - tuples
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-optparse

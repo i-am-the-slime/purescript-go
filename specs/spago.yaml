@@ -7,12 +7,14 @@ package:
     dependencies:
       - aff
       - arrays
+      - avar
       - console
       - control
       - datetime
       - effect
       - either
       - exceptions
+      - exitcodes
       - foldable-traversable
       - go-bytes
       - go-crypto
@@ -21,7 +23,10 @@ package:
       - go-http
       - go-io
       - go-map
+      - go-optparse
       - go-os
+      - go-signal
+      - go-slog
       - go-spec
       - go-strings
       - go-time

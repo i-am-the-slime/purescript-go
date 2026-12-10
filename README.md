@@ -36,7 +36,7 @@ hello Mark
 
 | Package | Modules | |
 | --- | --- | --- |
-| `go-io` | `Go.IO`, `Go.IO.IORef`, `Go.IO.MVar`, `Go.IO.Chan`, `Go.IO.Select`, `Go.IO.Context`, `Go.IO.Async`, `Go.IO.Console`, `Go.IO.Internal`, `Go.Error` | Haskell's `IO` on goroutines, and Go's `error` |
+| `go-io` | `Go.IO`, `Go.IO.IORef`, `Go.IO.MVar`, `Go.IO.Chan`, `Go.IO.Select`, `Go.IO.Context`, `Go.IO.Context.Aff`, `Go.IO.Async`, `Go.IO.Console`, `Go.IO.Internal`, `Go.Error` | Haskell's `IO` on goroutines, and Go's `error` |
 | `go-os` | `Go.OS`, `Go.OS.File`, `Go.OS.Stdio`, `Go.FilePath`, `Go.Path.Filepath` | files, directories, environment, arguments, exit, standard input and output, paths |
 | `go-exec` | `Go.OS.Exec` | run programs, collect their output or hand them the terminal |
 | `go-http` | `Go.Net.HTTP` | a server and a client |
@@ -46,6 +46,9 @@ hello Mark
 | `go-csv` | `Go.Encoding.CSV` | read CSV a record at a time, write it |
 | `go-map` | `Go.Map` | Go's built-in map, read and written in `Effect` like a `Ref` |
 | `go-strings` | `Go.Strings.Builder` | build a long string a piece at a time, like Go's `strings.Builder` |
+| `go-optparse` | `Go.Options.Applicative` | [optparse](https://pursuit.purescript.org/packages/purescript-optparse)'s `execParser`, on Go's `os` |
+| `go-slog` | `Go.Log.Slog` | structured logs with `log/slog`, as text or JSON |
+| `go-signal` | `Go.OS.Signal` | Ctrl-C, `kill` and a graceful shutdown |
 | `go-spec` | `Test.Spec.Runner.Go` | run purescript-spec specs and exit with their result |
 
 Take what you need, each one brings along the ones it builds on.
@@ -55,6 +58,8 @@ Take what you need, each one brings along the ones it builds on.
 - [largest-files](examples/largest-files): the ten largest files under a directory, one goroutine
   per directory, a typed channel, and a deadline that stops every one of them cleanly. Next to it,
   the same program in plain Go.
+- [tiny-service](examples/tiny-service): a web service that reads its flags with optparse, logs
+  with `log/slog` and, on Ctrl-C, answers the requests it's in the middle of before it exits.
 
 ## Installing
 
@@ -201,6 +206,31 @@ channel is closed and empty, and `trySend` and `tryReceive` never wait.
 goes first; `trySelect1` and `trySelect2` take a default that runs when none can go right away.
 `withCancel`, `withTimeout` and `withDeadline` make contexts, and `threadDelayWith`,
 `takeMVarWith`, `putMVarWith` and `readMVarWith` stop waiting once theirs is cancelled.
+
+### Contexts in Aff
+
+`Go.IO.Context.Aff` ties a context to a fiber. `withTimeoutAff` and `withCancelAff` hand your `Aff`
+a context that's cancelled once the `Aff` is done, has thrown, or its fiber got killed, so the Go
+calls you gave it stop waiting too. `untilDone` goes the other way and kills the `Aff` once the
+context is done:
+
+```purescript
+main :: Effect Unit
+main = launchAff_ do
+  slept <- withTimeoutAff (Milliseconds 100.0) background \context ->
+    toAff (threadDelayWith context (Milliseconds 5000.0))
+  logShow slept
+  outcome <- withTimeoutAff (Milliseconds 100.0) background \context ->
+    untilDone context (delay (Milliseconds 5000.0) $> "finished")
+  logShow outcome
+```
+
+```
+false
+(Left DeadlineExceeded)
+```
+
+Both give up after 100 ms. `awaitDone` waits in the fiber until a context is done and tells you why.
 
 ### Sharing state between threads
 
@@ -666,6 +696,142 @@ next one starts with the second. `length` counts UTF-16 code units, like
 `Data.String.CodeUnits.length`. `toString` doesn't copy, and the string it gives you stays the same
 however much you append afterwards. `reset` starts over, and `newWithCapacity` makes room for that
 many bytes up front.
+
+## go-optparse
+
+[optparse](https://pursuit.purescript.org/packages/purescript-optparse) works on Go as it is,
+except for the three functions that talk to Node: `execParser`, `customExecParser` and
+`handleParseResult`. `Go.Options.Applicative` is all of `Options.Applicative` with those three on
+Go's `os`, so import it instead and you're done:
+
+```purescript
+module Main where
+
+import Prelude
+
+import Data.Monoid (power)
+import Effect (Effect)
+import Effect.Class.Console (log)
+import Go.Options.Applicative (Parser, execParser, fullDesc, help, helper, info, int, long, metavar, option, progDesc, short, showDefault, strArgument, value, (<**>))
+
+type Greeting = { name :: String, times :: Int }
+
+greeting :: Parser Greeting
+greeting = ado
+  name <- strArgument (metavar "NAME" <> help "Who to greet")
+  times <- option int (long "times" <> short 'n' <> metavar "N" <> value 1 <> showDefault <> help "How often")
+  in { name, times }
+
+main :: Effect Unit
+main = do
+  { name, times } <- execParser (info (greeting <**> helper) (fullDesc <> progDesc "Says moin"))
+  log (power ("moin " <> name <> "! ") times)
+```
+
+```
+$ greet Ada -n 2
+moin Ada! moin Ada!
+$ greet
+Missing: NAME
+
+Usage: greet NAME [-n|--times N]
+  Says moin
+$ echo $?
+1
+```
+
+Help, errors, exit codes and bash completion come out byte for byte as on Node: `--help` goes to
+standard output with 0, mistakes to standard error with 1 (or your `failureCode`). The program's
+name in the usage is the binary's.
+
+## go-slog
+
+```purescript
+module Main where
+
+import Prelude
+
+import Data.Time.Duration (Milliseconds(..))
+import Effect (Effect)
+import Go.Log.Slog (Format(..), Level(..), defaultOptions)
+import Go.Log.Slog as Log
+
+main :: Effect Unit
+main = do
+  logger <- Log.newLogger defaultOptions
+  Log.info logger "listening" { address: ":8080", tls: false }
+  Log.warn (Log.withGroup "request" logger) "slow" { path: "/report", took: Milliseconds 1250.0 }
+  json <- Log.newLogger (defaultOptions { format = JSON, level = Debug })
+  Log.debug (Log.with { service: "api" } json) "cache" { hits: 41, keys: [ "a", "b" ], user: { id: 7, name: "Ada" } }
+```
+
+```
+time=2026-12-10T10:24:31.373+01:00 level=INFO msg=listening address=:8080 tls=false
+time=2026-12-10T10:24:31.374+01:00 level=WARN msg=slow request.path=/report request.took=1.25s
+{"time":"2026-12-10T10:24:31.374067+01:00","level":"DEBUG","msg":"cache","service":"api","hits":41,"keys":["a","b"],"user":{"id":7,"name":"Ada"}}
+```
+
+It's Go's `log/slog`, and the attributes are a record. Strings, numbers, booleans, arrays,
+`Milliseconds` (a duration), `Instant`s, `GoError`s and nested records (a group) all work, and a
+field that's `Nothing` is left out. Fields come in the order of their labels, A to Z.
+
+`with` adds attributes to every record a logger writes, `withGroup` puts them in a group, and
+`enabled` tells you whether a level gets through, for logs that are expensive to put together.
+The options pick `Text` or `JSON`, the lowest `Level`, `Stdout` or `Stderr`, and `timestamps: false`
+leaves out the time, when journald or Docker add one anyway.
+
+Logging works in `Effect`, `Aff` and `IO`, from any thread: each record comes out whole.
+
+## go-signal
+
+```purescript
+module Main where
+
+import Prelude
+
+import Effect (Effect)
+import Effect.Aff (launchAff_)
+import Effect.Class.Console (log)
+import Go.OS.Signal (Signal(..), awaitSignalAff)
+
+main :: Effect Unit
+main = launchAff_ do
+  log "press Ctrl-C"
+  signal <- awaitSignalAff [ Interrupt, Terminate ]
+  log ("got " <> show signal <> ", cleaning up")
+```
+
+```
+press Ctrl-C
+^Cgot Interrupt, cleaning up
+```
+
+While something waits for a signal, it doesn't end the program. Once nothing does any more, it
+does again, so a second Ctrl-C still gets through. `awaitSignal` blocks an `IO` thread instead,
+`awaitSignalWith` gives up once its context is done, `onSignal` calls you back for every signal
+until you `stopListening`, and `notifyContext` is Go's `signal.NotifyContext`.
+
+### Shutting down gracefully
+
+`shutdownGracefully` waits for Ctrl-C or `kill`, then stops your server and lets the requests in
+flight finish. Hand it go-http's `shutdown` or yoga-go-http-om's `close`:
+
+```purescript
+serve logger settings = HTTP.start settings.address (answer logger) # liftEffect >>= case _ of
+  Left failure -> do
+    Log.error logger "could not listen" { address: un Address settings.address, error: failure }
+    OS.exit (ExitCode 1) # liftEffect
+  Right server -> do
+    Log.info logger "listening" { address: un Address (HTTP.serverAddress server) }
+    outcome <- shutdownGracefully settings.grace (HTTP.shutdown server)
+    reportAndExit logger outcome
+```
+
+It gives you `Stopped` once everything's answered, `GraceExpired` if that took longer than the
+grace period, and `Forced` if a second signal came first. In the last two cases the server is
+still finishing, so `exit` if you don't want to wait for it. `shutdownGracefullyAff` does the same
+in `Aff`, with `closeAff`, and kills a stop that takes too long. The whole program is
+[tiny-service](examples/tiny-service).
 
 ## go-spec
 

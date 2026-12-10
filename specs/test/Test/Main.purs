@@ -7,12 +7,16 @@ import Test.Go.BytesSpec as BytesSpec
 import Test.Go.Crypto.HashSpec as HashSpec
 import Test.Go.Encoding.CSVSpec as CSVSpec
 import Test.Go.IO.ChannelSpec as ChannelSpec
+import Test.Go.IO.ContextAffSpec as ContextAffSpec
 import Test.Go.IOSpec as IOSpec
+import Test.Go.Log.SlogSpec as SlogSpec
 import Test.Go.Net.EventStreamSpec as EventStreamSpec
 import Test.Go.Net.HTTPSpec as HTTPSpec
+import Test.Go.Options.ApplicativeSpec as OptparseSpec
 import Test.Go.OS.ExecSpec as ExecSpec
 import Test.Go.OS.ExecLinesSpec as ExecLinesSpec
 import Test.Go.OS.FileSpec as FileSpec
+import Test.Go.OS.SignalSpec as SignalSpec
 import Test.Go.OS.StdioSpec as StdioSpec
 import Test.Go.MapSpec as MapSpec
 import Test.Go.OSSpec as OSSpec
@@ -27,7 +31,7 @@ import Test.Spec.Runner.GoSpec as RunnerSpec
 -- | Runs the specs, unless the specs started this binary as a child to pipe into.
 main :: Effect Unit
 main = do
-  isChild <- StdioSpec.child `orElse` IOSpec.child `orElse` RunnerSpec.child
+  isChild <- StdioSpec.child `orElse` IOSpec.child `orElse` RunnerSpec.child `orElse` SignalSpec.child `orElse` SlogSpec.child `orElse` OptparseSpec.child
   unless isChild (runSpecAndExitProcess [ consoleReporter ] specs)
   where
   orElse first second = first >>= if _ then pure true else second
@@ -48,6 +52,10 @@ specs = do
   EventStreamSpec.spec
   IOSpec.spec
   ChannelSpec.spec
+  ContextAffSpec.spec
   MapSpec.spec
   BuilderSpec.spec
   RunnerSpec.spec
+  SignalSpec.spec
+  SlogSpec.spec
+  OptparseSpec.spec

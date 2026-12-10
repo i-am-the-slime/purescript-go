@@ -1,0 +1,20 @@
+package:
+  name: go-signal
+  description: Go's os/signal for PureScript compiled to Go with Iris, and a graceful shutdown
+  dependencies:
+    - aff
+    - datetime
+    - effect
+    - either
+    - go-io
+    - maybe
+    - parallel
+    - prelude
+    - tuples
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-signal

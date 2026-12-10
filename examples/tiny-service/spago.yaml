@@ -1,0 +1,15 @@
+package:
+  name: tiny-service
+  dependencies:
+    - datetime
+    - effect
+    - either
+    - go-http
+    - go-io
+    - go-optparse
+    - go-os
+    - go-signal
+    - go-slog
+    - integers
+    - newtype
+    - prelude
