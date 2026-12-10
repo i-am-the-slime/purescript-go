@@ -73,9 +73,11 @@
           "dependencies": [
             "effect",
             "either",
+            "exceptions",
             "go-bytes",
             "go-io",
             "go-os",
+            "maybe",
             "newtype",
             "prelude"
           ]

@@ -4,6 +4,7 @@ import (
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/sha3"
 	"crypto/sha512"
 	"encoding/hex"
 	"hash"
@@ -18,9 +19,23 @@ var Md5Impl HashConstructor = md5.New
 
 var Sha1Impl HashConstructor = sha1.New
 
+var Sha224Impl HashConstructor = sha256.New224
+
 var Sha256Impl HashConstructor = sha256.New
 
+var Sha384Impl HashConstructor = sha512.New384
+
 var Sha512Impl HashConstructor = sha512.New
+
+var Sha3_256Impl HashConstructor = func() hash.Hash { return sha3.New256() }
+
+var Sha3_512Impl HashConstructor = func() hash.Hash { return sha3.New512() }
+
+func DigestBytesImpl(newHash HashConstructor, data []byte) []byte {
+	digest := newHash()
+	digest.Write(data)
+	return digest.Sum(nil)
+}
 
 // HashStringImpl hashes the string's own bytes without copying them: a hash only reads what it is
 // given.

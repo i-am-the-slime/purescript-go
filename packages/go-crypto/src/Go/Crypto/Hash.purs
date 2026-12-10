@@ -4,6 +4,9 @@ module Go.Crypto.Hash
   , hashString
   , hashBytes
   , hashFile
+  , digestBytes
+  , HashConstructor
+  , constructorOf
   ) where
 
 import Prelude
@@ -16,9 +19,9 @@ import Go.Error (GoError)
 import Go.FilePath (FilePath(..))
 import Go.OS (FSError, classify)
 
--- | The hashes of Go's `crypto/md5`, `crypto/sha1`, `crypto/sha256` and `crypto/sha512`. MD5 and
+-- | The hashes of Go's `crypto/md5`, `crypto/sha1`, `crypto/sha256`, `crypto/sha512` and `crypto/sha3`. MD5 and
 -- | SHA-1 are broken for security: use them for checksums other programs expect.
-data Algorithm = MD5 | SHA1 | SHA256 | SHA512
+data Algorithm = MD5 | SHA1 | SHA224 | SHA256 | SHA384 | SHA512 | SHA3_256 | SHA3_512
 
 derive instance Eq Algorithm
 
@@ -26,8 +29,12 @@ instance Show Algorithm where
   show = case _ of
     MD5 -> "MD5"
     SHA1 -> "SHA1"
+    SHA224 -> "SHA224"
     SHA256 -> "SHA256"
+    SHA384 -> "SHA384"
     SHA512 -> "SHA512"
+    SHA3_256 -> "SHA3_256"
+    SHA3_512 -> "SHA3_512"
 
 -- | A hash in lowercase hex, as `sha256sum` prints it.
 newtype Digest = Digest String
@@ -55,17 +62,32 @@ hashFile algorithm path = hashFileImpl (Left <<< classify) (Right <<< Digest) (c
 
 foreign import hashFileImpl :: forall r. (GoError -> r) -> (String -> r) -> HashConstructor -> String -> Effect r
 
--- | Makes a fresh Go `hash.Hash`.
+-- | The raw hash, for signatures and key derivation that want bytes rather than hex.
+digestBytes :: Algorithm -> Bytes -> Bytes
+digestBytes algorithm bytes = digestBytesImpl (constructorOf algorithm) bytes
+
+foreign import digestBytesImpl :: HashConstructor -> Bytes -> Bytes
+
+-- | Makes a fresh Go `hash.Hash`, for the other crypto modules of this package.
 foreign import data HashConstructor :: Type
 
 constructorOf :: Algorithm -> HashConstructor
 constructorOf = case _ of
   MD5 -> md5Impl
   SHA1 -> sha1Impl
+  SHA224 -> sha224Impl
   SHA256 -> sha256Impl
+  SHA384 -> sha384Impl
   SHA512 -> sha512Impl
+  SHA3_256 -> sha3_256Impl
+  SHA3_512 -> sha3_512Impl
 
 foreign import md5Impl :: HashConstructor
 foreign import sha1Impl :: HashConstructor
 foreign import sha256Impl :: HashConstructor
 foreign import sha512Impl :: HashConstructor
+foreign import sha224Impl :: HashConstructor
+foreign import sha384Impl :: HashConstructor
+foreign import sha3_256Impl :: HashConstructor
+foreign import sha3_512Impl :: HashConstructor
+

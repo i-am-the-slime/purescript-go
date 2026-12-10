@@ -1,12 +1,14 @@
 package:
   name: go-crypto
-  description: Go's crypto hashes (MD5, SHA-1, SHA-256, SHA-512) for PureScript compiled to Go with Iris
+  description: Go's crypto for PureScript compiled to Go with googoo, hashes, HMAC, randomness, AES-GCM, Ed25519, ECDSA, RSA, PEM, JWK and password hashing
   dependencies:
     - effect
     - either
+    - exceptions
     - go-bytes
     - go-io
     - go-os
+    - maybe
     - newtype
     - prelude
   publish:
