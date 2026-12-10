@@ -10,6 +10,9 @@ module Go.OS.Stdio
   , writeStderrBytes
   , stdinIsTerminal
   , stdoutIsTerminal
+  , stdin
+  , stdout
+  , stderr
   ) where
 
 import Prelude
@@ -22,6 +25,8 @@ import Go.Bytes (Bytes)
 import Go.Error (GoError)
 import Go.IO (toAff)
 import Go.IO.Internal (IO(..))
+import Go.IO.Reader (Reader)
+import Go.IO.Writer (Writer)
 import Prim.TypeError (class Warn, Text)
 
 -- | Reads standard input to its end, as UTF-8 text.
@@ -87,3 +92,21 @@ foreign import writeStderrImpl :: forall r. (GoError -> r) -> r -> String -> Eff
 foreign import writeStderrBytesImpl :: forall r. (GoError -> r) -> r -> Bytes -> Effect r
 foreign import stdinIsTerminalImpl :: Effect Boolean
 foreign import stdoutIsTerminalImpl :: Effect Boolean
+
+-- | Standard input as a `Reader`, for `Go.IO.Reader` and `Go.IO.Writer.copy`. It shares standard
+-- | input with `forEachLine` and `readChunk`, so whatever one of them read is gone for the others.
+stdin :: Reader
+stdin = stdinImpl
+
+foreign import stdinImpl :: Reader
+
+-- | Standard output as a `Writer`. Writes aren't buffered, as with `writeStdout`.
+stdout :: Writer
+stdout = stdoutImpl
+
+foreign import stdoutImpl :: Writer
+
+stderr :: Writer
+stderr = stderrImpl
+
+foreign import stderrImpl :: Writer

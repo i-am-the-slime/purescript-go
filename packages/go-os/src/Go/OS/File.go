@@ -105,3 +105,15 @@ func withoutLineEnding(line []byte) []byte {
 	}
 	return line
 }
+
+func CreateImpl[R any](failed func(error) R, created func(*os.File) R, path string) R {
+	file, err := os.Create(path)
+	if err != nil {
+		return failed(err)
+	}
+	return created(file)
+}
+
+func ReaderImpl(file *os.File) io.Reader { return file }
+
+func WriterImpl(file *os.File) io.Writer { return file }

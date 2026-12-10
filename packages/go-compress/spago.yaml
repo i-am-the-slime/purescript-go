@@ -1,0 +1,16 @@
+package:
+  name: go-compress
+  description: Go's gzip and zlib, one-shot on bytes and streaming over readers and writers, for PureScript compiled to Go with Iris
+  dependencies:
+    - effect
+    - either
+    - go-bytes
+    - go-io
+    - prelude
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-compress

@@ -53,6 +53,8 @@ module Go.Net.HTTP
   , sendData
   , ping
   , streamContext
+  , TakeOver
+  , takeOver
   ) where
 
 import Prelude
@@ -388,3 +390,15 @@ streamContext :: EventSink -> Context
 streamContext sink = streamContextImpl sink
 
 foreign import streamContextImpl :: EventSink -> Context
+
+-- | A Go function that answers a request itself, with Go's `http.ResponseWriter` and
+-- | `*http.Request`, and a `context.Context` that is done once the server shuts down. Packages
+-- | that take a connection over, such as `Go.Net.WebSocket`, make these.
+foreign import data TakeOver :: Type
+
+-- | A response the function writes itself, on the request's thread. Headers added with
+-- | `withHeader` are on the writer by then.
+takeOver :: TakeOver -> Response
+takeOver = takeOverImpl
+
+foreign import takeOverImpl :: TakeOver -> Response

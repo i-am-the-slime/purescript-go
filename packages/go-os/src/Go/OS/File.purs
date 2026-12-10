@@ -7,6 +7,9 @@ module Go.OS.File
   , close
   , forEachLineOf
   , foldLinesOf
+  , create
+  , reader
+  , writer
   ) where
 
 import Prelude
@@ -16,9 +19,11 @@ import Data.Newtype (un)
 import Effect (Effect)
 import Go.Error (GoError)
 import Go.FilePath (FilePath(..))
+import Go.IO.Reader (Reader)
+import Go.IO.Writer (Writer)
 import Go.OS (FSError, classify)
 
--- | A file opened for reading, Go's `*os.File`.
+-- | An open file, Go's `*os.File`: one `open` opened for reading, or one `create` made for writing.
 foreign import data File :: Type
 
 -- | Reads the file a line at a time, without loading it whole, and hands each line to the
@@ -68,3 +73,22 @@ foreign import foldLinesOfImpl
 
 failed :: forall a. GoError -> Either FSError a
 failed = Left <<< classify
+
+-- | Creates the file for writing, or empties it if it's there, like Go's `os.Create`. `close` it
+-- | when you're done.
+create :: FilePath -> Effect (Either FSError File)
+create path = createImpl failed Right (un FilePath path)
+
+foreign import createImpl :: forall r. (GoError -> r) -> (File -> r) -> String -> Effect r
+
+-- | The file as a `Reader`, from wherever it is up to.
+reader :: File -> Reader
+reader = readerImpl
+
+foreign import readerImpl :: File -> Reader
+
+-- | The file as a `Writer`. Writes go straight to the file, unbuffered.
+writer :: File -> Writer
+writer = writerImpl
+
+foreign import writerImpl :: File -> Writer

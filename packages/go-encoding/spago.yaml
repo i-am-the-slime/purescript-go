@@ -1,0 +1,15 @@
+package:
+  name: go-encoding
+  description: Go's base64, base32 and hex encodings for PureScript compiled to Go with Iris
+  dependencies:
+    - either
+    - go-bytes
+    - newtype
+    - prelude
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-encoding

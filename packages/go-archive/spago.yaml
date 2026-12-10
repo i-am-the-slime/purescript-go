@@ -1,0 +1,17 @@
+package:
+  name: go-archive
+  description: Go's archive/zip and archive/tar, listing, reading, extracting and creating archives, for PureScript compiled to Go with Iris
+  dependencies:
+    - either
+    - go-bytes
+    - go-io
+    - go-os
+    - newtype
+    - prelude
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-archive

@@ -152,3 +152,24 @@ func isTerminal(file *os.File) bool {
 	info, err := file.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
+
+// stdinReader reads standard input as bytes, taking what readChunk kept of a split character
+// first, so that it shares standard input with forEachLine and readChunk.
+type stdinReader struct{}
+
+func (stdinReader) Read(buffer []byte) (int, error) {
+	reading.Lock()
+	defer reading.Unlock()
+	if len(pending) > 0 {
+		count := copy(buffer, pending)
+		pending = pending[count:]
+		return count, nil
+	}
+	return stdin.Read(buffer)
+}
+
+var StdinImpl io.Reader = stdinReader{}
+
+var StdoutImpl io.Writer = os.Stdout
+
+var StderrImpl io.Writer = os.Stderr

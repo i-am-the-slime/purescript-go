@@ -1,11 +1,42 @@
 {
   "workspace": {
     "packages": {
+      "go-archive": {
+        "path": "packages/go-archive",
+        "core": {
+          "dependencies": [
+            "either",
+            "go-bytes",
+            "go-io",
+            "go-os",
+            "newtype",
+            "prelude"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
       "go-bytes": {
         "path": "packages/go-bytes",
         "core": {
           "dependencies": [
             "newtype",
+            "prelude"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
+      "go-compress": {
+        "path": "packages/go-compress",
+        "core": {
+          "dependencies": [
+            "effect",
+            "either",
+            "go-bytes",
+            "go-io",
             "prelude"
           ]
         },
@@ -40,6 +71,20 @@
             "go-io",
             "go-os",
             "maybe",
+            "newtype",
+            "prelude"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
+      "go-encoding": {
+        "path": "packages/go-encoding",
+        "core": {
+          "dependencies": [
+            "either",
+            "go-bytes",
             "newtype",
             "prelude"
           ]
@@ -100,6 +145,7 @@
             "either",
             "exceptions",
             "foldable-traversable",
+            "go-bytes",
             "maybe",
             "newtype",
             "parallel",
@@ -239,9 +285,12 @@
             "exceptions",
             "exitcodes",
             "foldable-traversable",
+            "go-archive",
             "go-bytes",
+            "go-compress",
             "go-crypto",
             "go-csv",
+            "go-encoding",
             "go-exec",
             "go-http",
             "go-io",
@@ -253,6 +302,7 @@
             "go-spec",
             "go-strings",
             "go-time",
+            "go-websocket",
             "identity",
             "integers",
             "maybe",
@@ -293,6 +343,23 @@
             "maybe",
             "newtype",
             "partial",
+            "prelude"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
+      "go-websocket": {
+        "path": "packages/go-websocket",
+        "core": {
+          "dependencies": [
+            "either",
+            "go-bytes",
+            "go-http",
+            "go-io",
+            "maybe",
+            "newtype",
             "prelude"
           ]
         },

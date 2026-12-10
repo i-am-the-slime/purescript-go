@@ -36,13 +36,17 @@ hello Mark
 
 | Package | Modules | |
 | --- | --- | --- |
-| `go-io` | `Go.IO`, `Go.IO.IORef`, `Go.IO.MVar`, `Go.IO.Chan`, `Go.IO.Select`, `Go.IO.Context`, `Go.IO.Context.Aff`, `Go.IO.Async`, `Go.IO.Console`, `Go.IO.Internal`, `Go.Error` | Haskell's `IO` on goroutines, and Go's `error` |
+| `go-io` | `Go.IO`, `Go.IO.IORef`, `Go.IO.MVar`, `Go.IO.Chan`, `Go.IO.Select`, `Go.IO.Context`, `Go.IO.Context.Aff`, `Go.IO.Async`, `Go.IO.Console`, `Go.IO.Reader`, `Go.IO.Writer`, `Go.IO.Internal`, `Go.Error` | Haskell's `IO` on goroutines, Go's `io.Reader` and `io.Writer`, and Go's `error` |
 | `go-os` | `Go.OS`, `Go.OS.File`, `Go.OS.Stdio`, `Go.FilePath`, `Go.Path.Filepath` | files, directories, environment, arguments, exit, standard input and output, paths |
 | `go-exec` | `Go.OS.Exec` | run programs, collect their output or hand them the terminal |
 | `go-http` | `Go.Net.HTTP` | a server and a client |
+| `go-websocket` | `Go.Net.WebSocket` | WebSockets, served from `go-http` or dialled |
 | `go-time` | `Go.Time` | Go's time layouts, sleep |
 | `go-bytes` | `Go.Bytes` | `[]byte`, for files and bodies that aren't text |
 | `go-crypto` | `Go.Crypto.Hash` | MD5, SHA-1, SHA-256 and SHA-512 of strings, bytes and files |
+| `go-encoding` | `Go.Encoding.Base64`, `Go.Encoding.Base32`, `Go.Encoding.Hex` | base64, base32 and hex |
+| `go-compress` | `Go.Compress.Gzip`, `Go.Compress.Zlib` | gzip and zlib, of bytes in one go or streaming |
+| `go-archive` | `Go.Archive`, `Go.Archive.Zip`, `Go.Archive.Tar` | list, read, extract and create `.zip`, `.tar` and `.tar.gz` files |
 | `go-csv` | `Go.Encoding.CSV` | read CSV a record at a time, write it |
 | `go-map` | `Go.Map` | Go's built-in map, read and written in `Effect` like a `Ref` |
 | `go-strings` | `Go.Strings.Builder` | build a long string a piece at a time, like Go's `strings.Builder` |
@@ -60,6 +64,9 @@ Take what you need, each one brings along the ones it builds on.
   the same program in plain Go.
 - [tiny-service](examples/tiny-service): a web service that reads its flags with optparse, logs
   with `log/slog` and, on Ctrl-C, answers the requests it's in the middle of before it exits.
+- [chat-relay](examples/chat-relay): a WebSocket chat room in one binary. The server relays every
+  message to everyone else, each connection on its own thread, and the same binary is a terminal
+  client too.
 
 ## Installing
 
@@ -290,6 +297,31 @@ the whole throws right away, without waiting for the rest.
   `Effect` runs on whatever goroutine evaluates it.
 - No STM.
 
+### Readers and writers
+
+`Go.IO.Reader` and `Go.IO.Writer` are Go's `io.Reader` and `io.Writer`, so bytes can flow from one
+place to another a piece at a time. Standard input, `Go.OS.File`s and bytes in memory are readers;
+standard output, files and a `Buffer` are writers; and `go-compress` hands you more of both:
+
+```purescript
+main :: Effect Unit
+main = launchIO_ do
+  copied <- Writer.copy Stdio.stdout Stdio.stdin
+  logShow copied
+```
+
+```
+$ printf 'moin\nwelt\n' | googoo run
+moin
+welt
+(Right 10)
+```
+
+`read` gives you the next piece, or `Nothing` at the end, `readAll` all of it, `write` and
+`writeString` write, and `copy` is Go's `io.Copy`, destination first. They block their thread, like
+the rest of `IO`. `File.create` opens a file for writing, and `File.reader` and `File.writer` turn a
+`File` into one or the other.
+
 ### Errors are values
 
 Go returns errors, so these bindings do too. Things that can fail return an `Either`, and `Go.Error`
@@ -464,6 +496,79 @@ A handler can call another server, even one in the same program, without anythin
 deprecation warning. Each is `toAff` of the blocking one, so you can do that yourself too:
 `toAff (HTTP.get url)`.
 
+## go-websocket
+
+WebSockets, on [coder/websocket](https://github.com/coder/websocket). A server answers a `go-http`
+request with `accept`, a client `dial`s:
+
+```purescript
+module Main where
+
+import Prelude
+
+import Data.Either (Either(..))
+import Effect (Effect)
+import Effect.Class (liftEffect)
+import Go.IO (IO, launchIO_)
+import Go.IO.Console (log, logShow)
+import Go.Net.HTTP (Address(..), URL(..))
+import Go.Net.HTTP as HTTP
+import Go.Net.WebSocket (CloseReason(..), Connection, defaultAcceptOptions, normalClosure)
+import Go.Net.WebSocket as WebSocket
+
+main :: Effect Unit
+main = launchIO_ do
+  started <- HTTP.start (Address "localhost:8080") (\_ -> pure (WebSocket.accept defaultAcceptOptions echo)) # liftEffect
+  case started of
+    Left failure -> logShow failure
+    Right server -> do
+      talkTo (URL "ws://localhost:8080")
+      HTTP.shutdown server
+
+echo :: Connection -> IO Unit
+echo connection = WebSocket.receive connection >>= case _ of
+  Right message -> WebSocket.send connection message *> echo connection
+  Left ended -> log ("server: the client left with " <> show ended)
+
+talkTo :: URL -> IO Unit
+talkTo url = WebSocket.dial url >>= case _ of
+  Left failure -> logShow failure
+  Right connection -> do
+    _ <- WebSocket.sendText connection "moin"
+    WebSocket.receive connection >>= logShow
+    void (WebSocket.close normalClosure (CloseReason "done") connection)
+```
+
+```
+(Right (Text "moin"))
+server: the client left with (Closed 1000 "done")
+```
+
+It's all `IO`. A connection's handler runs on its request's thread, `receive` blocks its thread
+until the next message comes and `send` until the message is out. One thread can `receive` while
+others `send`, and messages from several threads arrive whole. In `Aff`, it's
+`toAff (WebSocket.receive connection)`.
+
+A message is `Text` or `Binary`. Once `receive` says `Left`, the connection is gone, and it says
+why: `Closed` with the code and reason one side closed it with, `Cancelled` when the context you
+gave `receiveWith` was done first, or `Broken` with the `GoError`. The connection is closed with
+`normalClosure` when the handler returns, with `internalError` when it throws, and with `goingAway`
+when the server shuts down, so a handler waiting in `receive` doesn't keep it waiting.
+`connectionContext` is done once the connection is closed, for anything else that should stop then.
+
+`ping` waits for the pong, which comes in through `receive`, so ping from another thread than the
+one that receives. `receive` takes messages up to 32 KiB unless you `setReadLimit`.
+
+By default only pages from the server's own host can connect, so another site can't use your
+visitors' cookies. List the others in `originPatterns`. Subprotocols go in `subprotocols` on both
+sides, and `subprotocol` says which one they agreed on.
+
+`upgrade` gives you the same thing as a `TakeOver`, for other servers, such as
+[yoga-go-http-om](https://github.com/rowtype-yoga/purescript-yoga-go-http-om)'s `addTakeOver`.
+
+`googoo run` fetches coder/websocket by itself. With `googoo go`, run `go mod tidy` in the output
+directory before `go build`.
+
 ## go-time
 
 ```purescript
@@ -548,6 +653,141 @@ main = do
 Digests are lowercase hex, as `sha256sum` prints them. `hashFile` reads the file a piece at a time,
 so it can be any size. There's `MD5`, `SHA1`, `SHA256` and `SHA512`; MD5 and SHA-1 are only good
 for checksums other programs expect.
+
+## go-encoding
+
+```purescript
+module Main where
+
+import Prelude
+
+import Effect (Effect)
+import Effect.Console (log, logShow)
+import Go.Bytes as Bytes
+import Go.Encoding.Base64 (Encoding(..))
+import Go.Encoding.Base64 as Base64
+import Go.Encoding.Hex as Hex
+
+main :: Effect Unit
+main = do
+  log (Base64.encodeString StdEncoding "moin 👋")
+  log (Base64.encode RawURLEncoding (Bytes.fromArray [ 251, 255, 191 ]))
+  logShow (Base64.decodeString StdEncoding "bW9pbiDwn5GL")
+  log (Hex.encodeString "moin")
+  logShow (Hex.decode "6d6f696g")
+```
+
+```
+bW9pbiDwn5GL
+-_-_
+(Right "moin 👋")
+6d6f696e
+(Left (InvalidCharacter 'g'))
+```
+
+Base64 has Go's four encodings: `StdEncoding` with `+` and `/`, `URLEncoding` with `-` and `_`,
+and the `Raw` ones of each, without `=` padding. Base32 has `StdEncoding` and `HexEncoding`, and
+their `Raw` ones. A broken input says where it breaks, `CorruptInput 4`. `Hex.dump` prints bytes
+the way `hexdump -C` does.
+
+## go-compress
+
+```purescript
+module Main where
+
+import Prelude
+
+import Data.Array as Array
+import Data.Either (Either(..))
+import Effect (Effect)
+import Effect.Class (liftEffect)
+import Go.Bytes as Bytes
+import Go.Compress.Gzip (Level(..))
+import Go.Compress.Gzip as Gzip
+import Go.FilePath (FilePath(..))
+import Go.IO (launchIO_)
+import Go.IO.Console (log, logShow)
+import Go.IO.Writer as Writer
+import Go.OS.File as File
+import Go.OS.Stdio as Stdio
+
+main :: Effect Unit
+main = launchIO_ do
+  let poem = Bytes.fromString "Der Mond ist aufgegangen, die goldnen Sternlein prangen. "
+  let verses = Array.fold (Array.replicate 100 poem)
+  log (show (Bytes.sizeInt verses) <> " bytes, gzipped " <> show (Bytes.sizeInt (Gzip.compress BestCompression verses)))
+  logShow (Bytes.toString <$> Gzip.decompress (Gzip.compress BestSpeed poem))
+  File.create (FilePath "stdin.gz") # liftEffect >>= case _ of
+    Left failure -> logShow failure
+    Right file -> do
+      copied <- Gzip.withCompressingWriter DefaultCompression (File.writer file) \gzip ->
+        Writer.copy gzip Stdio.stdin
+      _ <- File.close file # liftEffect
+      logShow copied
+```
+
+```
+$ seq 1 100000 | googoo run
+5700 bytes, gzipped 104
+(Right "Der Mond ist aufgegangen, die goldnen Sternlein prangen. ")
+(Right (Right 588895))
+$ gunzip -c stdin.gz | tail -1
+100000
+```
+
+`compress` and `decompress` do it in one go, on `Bytes`. For anything big, stream it:
+`withCompressingWriter` hands you a `Writer` that compresses into another one, and writes gzip's
+end once your action is done (the outer `Either` says whether that worked, the inner one is your
+action's). `decompressingReader` turns a `Reader` of gzip into a `Reader` of what's in it. The same
+four are in `Go.Compress.Zlib`, for zlib.
+
+## go-archive
+
+```purescript
+module Main where
+
+import Prelude
+
+import Data.Either (Either(..))
+import Data.Foldable (for_)
+import Effect (Effect)
+import Go.Archive (EntryName(..))
+import Go.Archive.Tar (Compression(..))
+import Go.Archive.Tar as Tar
+import Go.Archive.Zip as Zip
+import Go.Bytes as Bytes
+import Go.FilePath (FilePath(..))
+import Go.IO (launchIO_)
+import Go.IO.Console (log, logShow)
+
+main :: Effect Unit
+main = launchIO_ do
+  let notes = [ { name: EntryName "notes/monday.txt", contents: Bytes.fromString "moin" } ]
+  _ <- Zip.create (FilePath "notes.zip") notes
+  Zip.entries (FilePath "notes.zip") >>= case _ of
+    Right entries -> for_ entries \{ name, size } -> log (show name <> " " <> show size)
+    Left error -> logShow error
+  Zip.extract (FilePath "notes.zip") (FilePath "unpacked") >>= logShow
+  _ <- Tar.createFromDirectory Gzipped (FilePath "unpacked.tar.gz") (FilePath "unpacked")
+  Tar.readEntry Gzipped (EntryName "notes/monday.txt") (FilePath "unpacked.tar.gz")
+    >>= (map Bytes.toString >>> logShow)
+```
+
+```
+"notes/monday.txt" 4
+(Right unit)
+(Right "moin")
+```
+
+`Go.Archive.Zip` and `Go.Archive.Tar` do the same five things: `entries` lists, `readEntry` reads
+one file, `extract` unpacks into a directory, `create` packs `Bytes` you have, and
+`createFromDirectory` packs a directory. Tar takes `Uncompressed` or `Gzipped` first.
+
+`extract` checks every name before it writes anything. A name like `../../.bashrc` or `/etc/passwd`
+gets you `UnsafeEntryName` and an untouched disk, and it writes through Go's `os.Root`, so a link
+that's already in the directory can't lead out of it either. Links in the archive are skipped.
+Errors are `FileError` with `go-os`'s `FSError`, `Corrupt` when the file isn't that kind of
+archive, and `NoSuchEntry`.
 
 ## go-csv
 

@@ -20,10 +20,11 @@ type Request = *http.Request
 // ResponseType is what a handler answers with. Adding a header copies it. A response with a
 // stream writes no body: it runs the stream once its headers are sent.
 type ResponseType struct {
-	status int
-	header http.Header
-	body   []byte
-	stream *eventStream
+	status   int
+	header   http.Header
+	body     []byte
+	stream   *eventStream
+	takeOver TakeOverType
 }
 
 // eventStream is the producer of an event-stream response, and how often it pings.
@@ -123,7 +124,8 @@ func ResponseBytesImpl(status int, body []byte) ResponseType {
 func WithHeaderImpl(name string, value string, response ResponseType) ResponseType {
 	header := response.header.Clone()
 	header.Add(name, value)
-	return ResponseType{status: response.status, header: header, body: response.body, stream: response.stream}
+	response.header = header
+	return response
 }
 
 type Header struct {
@@ -208,6 +210,10 @@ func serve(handler func(*http.Request) ResponseType, stopping context.Context) h
 			for _, value := range values {
 				writer.Header().Add(name, value)
 			}
+		}
+		if response.takeOver != nil {
+			response.takeOver(writer, request, stopping)
+			return
 		}
 		if response.stream != nil {
 			streamEvents(writer, request, response.status, *response.stream, stopping)
@@ -371,4 +377,15 @@ func lines(text string) []string {
 // oneLine drops line breaks from an event name, which would otherwise end its field.
 func oneLine(text string) string {
 	return strings.NewReplacer("\r", "", "\n", "").Replace(text)
+}
+
+// TakeOverType answers a request itself, with Go's writer and request, as another package does that
+// upgrades it to a WebSocket. The context is done once the server is shutting down: http.Server's
+// Shutdown neither closes nor waits for a connection that was hijacked.
+type TakeOverType = func(http.ResponseWriter, *http.Request, context.Context)
+
+// TakeOverImpl is a response that the function writes itself, once the response's headers are
+// added to the writer's.
+func TakeOverImpl(takeOver TakeOverType) ResponseType {
+	return ResponseType{status: http.StatusOK, header: http.Header{}, takeOver: takeOver}
 }

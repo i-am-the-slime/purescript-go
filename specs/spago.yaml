@@ -16,9 +16,12 @@ package:
       - exceptions
       - exitcodes
       - foldable-traversable
+      - go-archive
       - go-bytes
+      - go-compress
       - go-crypto
       - go-csv
+      - go-encoding
       - go-exec
       - go-http
       - go-io
@@ -30,6 +33,7 @@ package:
       - go-spec
       - go-strings
       - go-time
+      - go-websocket
       - identity
       - integers
       - maybe

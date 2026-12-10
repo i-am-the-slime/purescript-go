@@ -3,13 +3,18 @@ module Test.Main where
 import Prelude
 
 import Effect (Effect)
+import Test.Go.Archive.ArchiveSpec as ArchiveSpec
 import Test.Go.BytesSpec as BytesSpec
+import Test.Go.Compress.CompressSpec as CompressSpec
+import Test.Go.Encoding.BaseSpec as BaseSpec
 import Test.Go.Crypto.HashSpec as HashSpec
 import Test.Go.Encoding.CSVSpec as CSVSpec
 import Test.Go.IO.ChannelSpec as ChannelSpec
 import Test.Go.IO.ContextAffSpec as ContextAffSpec
+import Test.Go.IO.ReaderWriterSpec as ReaderWriterSpec
 import Test.Go.IOSpec as IOSpec
 import Test.Go.Log.SlogSpec as SlogSpec
+import Test.Go.Net.WebSocketSpec as WebSocketSpec
 import Test.Go.Net.EventStreamSpec as EventStreamSpec
 import Test.Go.Net.HTTPSpec as HTTPSpec
 import Test.Go.Options.ApplicativeSpec as OptparseSpec
@@ -50,6 +55,11 @@ specs = do
   TimeSpec.spec
   HTTPSpec.spec
   EventStreamSpec.spec
+  WebSocketSpec.spec
+  ReaderWriterSpec.spec
+  BaseSpec.spec
+  CompressSpec.spec
+  ArchiveSpec.spec
   IOSpec.spec
   ChannelSpec.spec
   ContextAffSpec.spec

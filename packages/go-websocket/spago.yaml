@@ -1,0 +1,18 @@
+package:
+  name: go-websocket
+  description: WebSockets for PureScript compiled to Go with Iris, a server on go-http and a client, on github.com/coder/websocket
+  dependencies:
+    - either
+    - go-bytes
+    - go-http
+    - go-io
+    - maybe
+    - newtype
+    - prelude
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-websocket
