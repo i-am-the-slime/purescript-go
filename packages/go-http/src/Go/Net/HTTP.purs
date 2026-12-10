@@ -57,6 +57,10 @@ module Go.Net.HTTP
   , streamContext
   , TakeOver
   , takeOver
+  , TLSConfig
+  , answer
+  , startTLSImpl
+  , sendWithTLSImpl
   ) where
 
 import Prelude
@@ -414,3 +418,23 @@ takeOver :: TakeOver -> Response
 takeOver = takeOverImpl
 
 foreign import takeOverImpl :: TakeOver -> Response
+
+-- | The TLS of a server or a client; `Go.Net.HTTP.TLS` makes them.
+foreign import data TLSConfig :: Type
+
+instance Show TLSConfig where
+  show _ = "<TLSConfig>"
+
+-- | For `Go.Net.HTTP.TLS.startTLS`.
+foreign import startTLSImpl
+  :: forall r
+   . (GoError -> r)
+  -> (Server -> r)
+  -> TLSConfig
+  -> String
+  -> (Request -> IO Response)
+  -> Effect r
+
+-- | For `Go.Net.HTTP.TLS.sendWithTLS`.
+foreign import sendWithTLSImpl
+  :: forall r. (GoError -> r) -> (ClientResponse -> r) -> TLSConfig -> ClientRequest -> Effect r

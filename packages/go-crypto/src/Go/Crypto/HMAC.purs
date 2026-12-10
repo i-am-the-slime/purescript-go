@@ -4,6 +4,7 @@
 module Go.Crypto.HMAC
   ( HMACKey
   , hmacKey
+  , revealHMACKey
   , MAC(..)
   , sign
   , verify
@@ -26,6 +27,10 @@ instance Show HMACKey where
 -- | At least as many random bytes as the hash's output: 32 for SHA-256, 64 for SHA-512.
 hmacKey :: Bytes -> HMACKey
 hmacKey = HMACKey
+
+-- | The key's bytes, for code that hands them to another implementation, such as a JWT signer.
+revealHMACKey :: HMACKey -> Bytes
+revealHMACKey (HMACKey key) = key
 
 -- | An authentication tag. It is public: send it next to the message.
 newtype MAC = MAC Bytes

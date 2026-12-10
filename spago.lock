@@ -143,14 +143,24 @@
         "core": {
           "dependencies": [
             "aff",
+            "arrays",
             "datetime",
             "effect",
             "either",
+            "exceptions",
             "go-bytes",
+            "go-crypto",
+            "go-encoding",
             "go-io",
+            "go-os",
+            "integers",
             "maybe",
             "newtype",
-            "prelude"
+            "now",
+            "numbers",
+            "prelude",
+            "record",
+            "strings"
           ]
         },
         "test": {
@@ -184,6 +194,32 @@
           "dependencies": []
         }
       },
+      "go-jwt": {
+        "path": "packages/go-jwt",
+        "core": {
+          "dependencies": [
+            "arrays",
+            "datetime",
+            "effect",
+            "either",
+            "exceptions",
+            "foreign",
+            "go-bytes",
+            "go-crypto",
+            "go-encoding",
+            "go-io",
+            "maybe",
+            "newtype",
+            "prelude",
+            "record",
+            "strings",
+            "yoga-json"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
       "go-map": {
         "path": "packages/go-map",
         "core": {
@@ -192,6 +228,26 @@
             "maybe",
             "prelude",
             "tuples"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
+      "go-oauth": {
+        "path": "packages/go-oauth",
+        "core": {
+          "dependencies": [
+            "datetime",
+            "effect",
+            "either",
+            "foreign",
+            "go-crypto",
+            "go-io",
+            "maybe",
+            "newtype",
+            "prelude",
+            "yoga-json"
           ]
         },
         "test": {
@@ -321,7 +377,9 @@
             "go-exec",
             "go-http",
             "go-io",
+            "go-jwt",
             "go-map",
+            "go-oauth",
             "go-optparse",
             "go-os",
             "go-signal",

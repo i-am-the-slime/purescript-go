@@ -1,0 +1,27 @@
+package:
+  name: go-jwt
+  description: JSON Web Tokens (HS256, RS256, ES256, EdDSA) with JWK Set rotation, for PureScript compiled to Go with googoo
+  dependencies:
+    - arrays
+    - datetime
+    - effect
+    - either
+    - exceptions
+    - foreign
+    - go-bytes
+    - go-crypto
+    - go-encoding
+    - go-io
+    - maybe
+    - newtype
+    - prelude
+    - record
+    - strings
+    - yoga-json
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-jwt

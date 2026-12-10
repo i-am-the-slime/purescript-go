@@ -2,6 +2,7 @@ package ffi
 
 import (
 	"context"
+	"crypto/tls"
 	"io"
 	"net"
 	"net/http"
@@ -158,6 +159,10 @@ func SendImpl[R any](failed func(error) R, received func(ClientResponse) R, outg
 }
 
 func exchange(outgoing ClientRequest) (ClientResponse, error) {
+	return exchangeWith(http.DefaultClient, outgoing)
+}
+
+func exchangeWith(client *http.Client, outgoing ClientRequest) (ClientResponse, error) {
 	request, err := http.NewRequest(outgoing.Method, outgoing.Url, strings.NewReader(outgoing.Body))
 	if err != nil {
 		return ClientResponse{}, err
@@ -165,7 +170,7 @@ func exchange(outgoing ClientRequest) (ClientResponse, error) {
 	for _, header := range outgoing.Headers {
 		request.Header.Add(header.Name, header.Value)
 	}
-	answer, err := http.DefaultClient.Do(request)
+	answer, err := client.Do(request)
 	if err != nil {
 		return ClientResponse{}, err
 	}
@@ -396,4 +401,33 @@ type TakeOverType = func(http.ResponseWriter, *http.Request, context.Context)
 // added to the writer's.
 func TakeOverImpl(takeOver TakeOverType) ResponseType {
 	return ResponseType{status: http.StatusOK, header: http.Header{}, takeOver: takeOver}
+}
+
+// TLSConfig is the TLS of a server or a client.
+type TLSConfig = *tls.Config
+
+// StartTLSImpl is StartImpl over TLS, the certificates from the config.
+func StartTLSImpl[R any](failed func(error) R, started func(Server) R, config TLSConfig, address string, handler func(*http.Request) ResponseType) R {
+	plain, err := net.Listen("tcp", address)
+	if err != nil {
+		return failed(err)
+	}
+	listener := tls.NewListener(plain, config)
+	stopping, stop := context.WithCancel(context.Background())
+	server := &http.Server{Handler: serve(handler, stopping), TLSConfig: config}
+	server.RegisterOnShutdown(stop)
+	running := Server{server: server, listener: listener, retire: eventloop.Hold(), stopped: &sync.Once{}}
+	go server.Serve(listener)
+	return started(running)
+}
+
+// SendWithTLSImpl is SendImpl with a client that speaks TLS as the config says: its trusted roots,
+// its minimum version and its client certificate.
+func SendWithTLSImpl[R any](failed func(error) R, received func(ClientResponse) R, config TLSConfig, outgoing ClientRequest) R {
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: config, Proxy: http.ProxyFromEnvironment}}
+	answer, err := exchangeWith(client, outgoing)
+	if err != nil {
+		return failed(err)
+	}
+	return received(answer)
 }

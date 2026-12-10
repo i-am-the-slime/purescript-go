@@ -27,6 +27,8 @@ package:
       - go-exec
       - go-http
       - go-io
+      - go-jwt
+      - go-oauth
       - go-map
       - go-optparse
       - go-os

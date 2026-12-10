@@ -39,11 +39,13 @@ hello Mark
 | `go-io` | `Go.IO`, `Go.IO.IORef`, `Go.IO.MVar`, `Go.IO.Chan`, `Go.IO.Select`, `Go.IO.Context`, `Go.IO.Context.Aff`, `Go.IO.Async`, `Go.IO.Console`, `Go.IO.Reader`, `Go.IO.Writer`, `Go.IO.Internal`, `Go.Error` | Haskell's `IO` on goroutines, Go's `io.Reader` and `io.Writer`, and Go's `error` |
 | `go-os` | `Go.OS`, `Go.OS.File`, `Go.OS.Stdio`, `Go.FilePath`, `Go.Path.Filepath` | files, directories, environment, arguments, exit, standard input and output, paths |
 | `go-exec` | `Go.OS.Exec` | run programs, collect their output or hand them the terminal |
-| `go-http` | `Go.Net.HTTP` | a server and a client |
+| `go-http` | `Go.Net.HTTP`, `Go.Net.HTTP.Cookie`, `Go.Net.HTTP.SecureCookie`, `Go.Net.HTTP.TLS` | a server and a client, cookies, sealed cookies and TLS |
 | `go-websocket` | `Go.Net.WebSocket` | WebSockets, served from `go-http` or dialled |
 | `go-time` | `Go.Time` | times to the nanosecond in time zones, durations, layouts, timers and tickers |
 | `go-bytes` | `Go.Bytes` | `[]byte`, for files and bodies that aren't text |
-| `go-crypto` | `Go.Crypto.Hash` | MD5, SHA-1, SHA-256 and SHA-512 of strings, bytes and files |
+| `go-crypto` | `Go.Crypto.Hash`, `Go.Crypto.Random`, `Go.Crypto.HMAC`, `Go.Crypto.AES`, `Go.Crypto.Ed25519`, `Go.Crypto.ECDSA`, `Go.Crypto.RSA`, `Go.Crypto.Key`, `Go.Crypto.JWK`, `Go.Crypto.Password` | hashes, random tokens, HMAC, AES-GCM, Ed25519, ECDSA P-256 and RSA signatures, PEM and JWK keys, argon2id passwords (draft API) |
+| `go-jwt` | `Go.JWT`, `Go.JWT.Unsafe` | JSON Web Tokens with HS256, RS256, ES256 and EdDSA, typed claims, and JWK Sets that rotate (draft API) |
+| `go-oauth` | `Go.OAuth2`, `Go.OIDC` | OAuth 2.0 logins with PKCE, refresh, and OpenID Connect ID tokens (draft API) |
 | `go-encoding` | `Go.Encoding.Base64`, `Go.Encoding.Base32`, `Go.Encoding.Hex` | base64, base32 and hex |
 | `go-compress` | `Go.Compress.Gzip`, `Go.Compress.Zlib` | gzip and zlib, of bytes in one go or streaming |
 | `go-archive` | `Go.Archive`, `Go.Archive.Zip`, `Go.Archive.Tar` | list, read, extract and create `.zip`, `.tar` and `.tar.gz` files |
@@ -735,8 +737,15 @@ main = do
 ```
 
 Digests are lowercase hex, as `sha256sum` prints them. `hashFile` reads the file a piece at a time,
-so it can be any size. There's `MD5`, `SHA1`, `SHA256` and `SHA512`; MD5 and SHA-1 are only good
-for checksums other programs expect.
+so it can be any size. There's `MD5`, `SHA1`, `SHA224`, `SHA256`, `SHA384`, `SHA512`, `SHA3_256` and
+`SHA3_512`; MD5 and SHA-1 are only good for checksums other programs expect.
+
+The rest of go-crypto, go-jwt and go-oauth are drafts whose API is still being designed. What
+they hold to already: secrets (keys, passwords, tokens) show as `<…>` and have no `Eq`, comparisons
+of MACs and hashes take constant time, a JWT's algorithm comes from the key that verifies it and
+never from its header (`none` and HMAC-with-a-public-key tokens are refused), argon2id hashes at
+OWASP's cost, RSA keys have at least 2048 bits, and JWK Sets are fetched again for an unknown key
+id at most every 30 seconds and never read past 1 MiB.
 
 ## go-encoding
 

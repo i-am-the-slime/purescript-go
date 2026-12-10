@@ -10,6 +10,13 @@ import Test.Go.Encoding.BaseSpec as BaseSpec
 import Test.Go.ConfigSpec as ConfigSpec
 import Test.Go.Database.SQLSpec as SQLSpec
 import Test.Go.Crypto.HashSpec as HashSpec
+import Test.Go.Crypto.KeySpec as KeySpec
+import Test.Go.Crypto.PasswordSpec as PasswordSpec
+import Test.Go.Crypto.PrimitivesSpec as PrimitivesSpec
+import Test.Go.JWKSSpec as JWKSSpec
+import Test.Go.JWTSpec as JWTSpec
+import Test.Go.Net.SecuritySpec as NetSecuritySpec
+import Test.Go.OAuthSpec as OAuthSpec
 import Test.Go.Encoding.CSVSpec as CSVSpec
 import Test.Go.IO.ChannelSpec as ChannelSpec
 import Test.Go.IO.ContextAffSpec as ContextAffSpec
@@ -52,6 +59,13 @@ specs = do
   StdioSpec.spec
   BytesSpec.spec
   HashSpec.spec
+  PrimitivesSpec.spec
+  PasswordSpec.spec
+  KeySpec.spec
+  JWTSpec.spec
+  JWKSSpec.spec
+  NetSecuritySpec.spec
+  OAuthSpec.spec
   CSVSpec.spec
   FilepathSpec.spec
   TimeSpec.spec

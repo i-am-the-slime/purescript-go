@@ -7,7 +7,17 @@ package:
     - effect
     - either
     - go-bytes
+    - arrays
+    - exceptions
+    - go-crypto
+    - go-encoding
+    - integers
+    - now
+    - numbers
+    - record
+    - strings
     - go-io
+    - go-os
     - maybe
     - newtype
     - prelude

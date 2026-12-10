@@ -1,0 +1,21 @@
+package:
+  name: go-oauth
+  description: OAuth 2.0 with PKCE (golang.org/x/oauth2) and OpenID Connect (coreos/go-oidc) for PureScript compiled to Go with googoo
+  dependencies:
+    - datetime
+    - effect
+    - either
+    - foreign
+    - go-crypto
+    - go-io
+    - maybe
+    - newtype
+    - prelude
+    - yoga-json
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: i-am-the-slime
+      githubRepo: purescript-go
+      subdir: packages/go-oauth
