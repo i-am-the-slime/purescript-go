@@ -17,6 +17,8 @@ module Go.Net.HTTP
   , ClientResponse
   , listenAndServe
   , start
+  , GoHandler
+  , goHandler
   , serverAddress
   , shutdown
   , method
@@ -163,6 +165,16 @@ foreign import listenAndServeImpl :: String -> (Request -> IO Response) -> Effec
 -- | server keeps the program running.
 start :: Address -> Handler -> Effect (Either GoError Server)
 start address handler = startImpl Left Right (un Address address) (answer handler)
+
+-- | Go's `http.Handler`.
+foreign import data GoHandler :: Type
+
+-- | The handler as Go's `http.Handler`, for what serves requests other than `start`, such as a
+-- | desktop window's own scheme. It answers 500 when the handler throws, as `start` does.
+goHandler :: Handler -> GoHandler
+goHandler handler = goHandlerImpl (answer handler)
+
+foreign import goHandlerImpl :: (Request -> IO Response) -> GoHandler
 
 -- | The address the server listens on, with the port it was given for `:0`.
 serverAddress :: Server -> Address
