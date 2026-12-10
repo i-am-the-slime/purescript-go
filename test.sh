@@ -13,7 +13,7 @@ go_module() {
   echo
   echo "go 1.27.0"
   echo
-  echo "require github.com/i-am-the-slime/iris-go v0.9.37"
+  echo "require github.com/i-am-the-slime/iris-go v0.9.45"
   if [ -n "${IRIS_GO:-}" ]; then
     echo
     echo "replace github.com/i-am-the-slime/iris-go => $IRIS_GO"

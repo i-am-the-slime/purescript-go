@@ -39,6 +39,7 @@ package:
       - go-websocket
       - identity
       - integers
+      - js-date
       - maybe
       - newtype
       - now

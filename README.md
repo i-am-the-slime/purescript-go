@@ -41,7 +41,7 @@ hello Mark
 | `go-exec` | `Go.OS.Exec` | run programs, collect their output or hand them the terminal |
 | `go-http` | `Go.Net.HTTP` | a server and a client |
 | `go-websocket` | `Go.Net.WebSocket` | WebSockets, served from `go-http` or dialled |
-| `go-time` | `Go.Time` | Go's time layouts, sleep |
+| `go-time` | `Go.Time` | times to the nanosecond in time zones, durations, layouts, timers and tickers |
 | `go-bytes` | `Go.Bytes` | `[]byte`, for files and bodies that aren't text |
 | `go-crypto` | `Go.Crypto.Hash` | MD5, SHA-1, SHA-256 and SHA-512 of strings, bytes and files |
 | `go-encoding` | `Go.Encoding.Base64`, `Go.Encoding.Base32`, `Go.Encoding.Hex` | base64, base32 and hex |
@@ -575,33 +575,113 @@ directory before `go build`.
 
 ## go-time
 
+Go's `time`, as it is: a `Time` is Go's `time.Time`, to the nanosecond and in a time zone, and a
+`Duration` is Go's, nanoseconds in an `Int`:
+
 ```purescript
 module Main where
 
 import Prelude
 
+import Data.Date.Component (Month(..))
 import Data.Either (Either(..))
 import Effect (Effect)
 import Effect.Class.Console (log)
-import Go.Error (message)
-import Go.Time (Layout(..), dateOnly, rfc3339)
+import Go.Time (LocationName(..), rfc3339)
 import Go.Time as Time
 
 main :: Effect Unit
-main = case Time.parse rfc3339 "2026-11-23T09:30:00Z" of
-  Right instant -> do
-    log (Time.format dateOnly instant)
-    log (Time.format (Layout "Mon, 02 Jan 2006 15:04") instant)
-  Left error -> log (show (message error))
+main = do
+  started <- Time.now
+  Time.loadLocation (LocationName "Europe/Berlin") >>= case _ of
+    Left error -> log (show error)
+    Right berlin -> do
+      let noon = Time.date { year: 2024, month: March, day: 30, hour: 12, minute: 0, second: 0, nanosecond: 0 } berlin
+      log (Time.format rfc3339 noon)
+      log (Time.format rfc3339 (Time.addDate 0 0 1 noon))
+      log (Time.format rfc3339 (Time.add (Time.hours 24) noon))
+  log (show (Time.parseDuration "1h30m" <#> Time.inMinutes))
+  log (show (Time.minutes 90 <> Time.milliseconds 1500))
+  elapsed <- Time.since started
+  log (if elapsed < Time.seconds 1 then "fast" else "slow")
 ```
 
 ```
-2026-11-23
-Mon, 23 Nov 2026 09:30
+2024-03-30T12:00:00+01:00
+2024-03-31T12:00:00+02:00
+2024-03-31T13:00:00+02:00
+(Right 90.0)
+1h30m1.5s
+fast
 ```
 
-Layouts are Go's: write how Go's reference time, Monday 2 January 2006 at 15:04:05, would look.
-Times are `Instant`s, formatted in UTC.
+Berlin switched to summer time that night, so a day later is still noon, but 24 hours later is
+one o'clock. `now` reads the monotonic clock too, so `since` measures how long something took
+even if the system clock gets set in between.
+
+Layouts are Go's: write how Go's reference time, Monday 2 January 2006 at 15:04:05, would look,
+or take one of Go's own, `rfc3339`, `rfc3339Nano`, `kitchen`, `dateTime`, `dateOnly` and the rest.
+`parse` reads them back, and `parseInLocation` reads a wall clock in a time zone.
+
+Two `Time`s are equal when they're the same instant, wherever they're shown, as Go's `Equal`
+says. `year`, `month`, `weekday`, `isoWeek` and friends read the wall clock where the time is
+shown; `inLocation`, `toUTC` and `toLocal` move it. `loadLocation` reads the time zones from the
+system.
+
+### Timers
+
+`sleep`, `after` and tickers are Go's, in `IO`, and `after` and `ticks` are channels for
+`Go.IO.Select`:
+
+```purescript
+main :: Effect Unit
+main = do
+  _ <- Time.afterFunc (Time.milliseconds 500) (log "half a second later")
+  launchIO_ do
+    ticker <- Time.newTicker (Time.milliseconds 100) # liftEffect
+    deadline <- Time.after (Time.milliseconds 350)
+    ticked <- ticksUntil deadline ticker 0
+    Time.stopTicker ticker # liftEffect
+    log (show ticked <> " ticks")
+
+ticksUntil :: ReceiveChan Time -> Ticker -> Int -> IO Int
+ticksUntil deadline ticker count = select2
+  (onReceive (Time.ticks ticker) \_ -> ticksUntil deadline ticker (count + 1))
+  (onReceive deadline \_ -> pure count)
+```
+
+```
+3 ticks
+half a second later
+```
+
+`afterFunc` runs its `IO` action on a thread of its own, and the program waits for it unless you
+`stopTimer` it first. In `Aff`, `sleepAff` and `nextTickAff` wait in the fiber, and killing the
+fiber stops them.
+
+### Instant, DateTime and JSDate
+
+Libraries that speak `datetime` or `js-date`, such as yoga-json, get theirs with `toInstant`,
+`toDateTime` and `toJSDate`, and you get a `Time` back with `fromInstant`, `fromDateTime` and
+`fromJSDate`:
+
+```purescript
+main :: Effect Unit
+main = do
+  let moment = Time.toUTC (Time.fromUnix 1_700_000_000 0)
+  JSDate.toISOString (Time.toJSDate moment) >>= log
+  log (show (Time.toInstant moment))
+  log (show (Time.format rfc3339 <<< Time.fromDateTime <$> Time.toDateTime moment))
+```
+
+```
+2023-11-14T22:13:20.000Z
+(Just (Instant (Milliseconds 1700000000000.0)))
+(Just "2023-11-14T22:13:20Z")
+```
+
+They keep the milliseconds; an `Instant` or a `DateTime` is read as UTC. `toInstant` and
+`toDateTime` are `Nothing` for years `Instant` can't hold, and `fromJSDate` for an invalid date.
 
 ## go-bytes
 

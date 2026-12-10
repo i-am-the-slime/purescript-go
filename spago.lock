@@ -331,6 +331,7 @@
             "go-websocket",
             "identity",
             "integers",
+            "js-date",
             "maybe",
             "newtype",
             "now",
@@ -392,13 +393,17 @@
         "path": "packages/go-time",
         "core": {
           "dependencies": [
+            "aff",
             "datetime",
             "effect",
             "either",
+            "enums",
+            "exceptions",
             "go-io",
+            "integers",
+            "js-date",
             "maybe",
             "newtype",
-            "partial",
             "prelude"
           ]
         },
