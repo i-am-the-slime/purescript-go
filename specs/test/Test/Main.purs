@@ -19,6 +19,7 @@ import Test.Go.Net.SecuritySpec as NetSecuritySpec
 import Test.Go.OAuthSpec as OAuthSpec
 import Test.Go.Encoding.CSVSpec as CSVSpec
 import Test.Go.IO.ChannelSpec as ChannelSpec
+import Test.Go.IO.SemaphoreSpec as SemaphoreSpec
 import Test.Go.IO.ContextAffSpec as ContextAffSpec
 import Test.Go.IO.ReaderWriterSpec as ReaderWriterSpec
 import Test.Go.IOSpec as IOSpec
@@ -78,6 +79,7 @@ specs = do
   ArchiveSpec.spec
   IOSpec.spec
   ChannelSpec.spec
+  SemaphoreSpec.spec
   ContextAffSpec.spec
   MapSpec.spec
   BuilderSpec.spec
