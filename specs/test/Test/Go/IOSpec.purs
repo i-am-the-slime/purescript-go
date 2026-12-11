@@ -302,13 +302,13 @@ spec = describe "Go.IO" do
       outcome `shouldEqual` Left "launched"
 
     it "returns before the action finishes" do
-      order <- liftEffect do
-        events <- Ref.new []
-        launchIO_ (threadDelay (Milliseconds 50.0) *> liftEffect (Ref.modify_ (_ <> [ "action" ]) events))
-        Ref.modify_ (_ <> [ "returned" ]) events
+      order <- toAff do
+        events <- newIORef []
+        launchIO_ (threadDelay (Milliseconds 50.0) *> modifyIORef events (_ <> [ "action" ])) # liftEffect
+        modifyIORef events (_ <> [ "returned" ])
         pure events
       toAff (threadDelay (Milliseconds 200.0))
-      liftEffect (Ref.read order) >>= (_ `shouldEqual` [ "returned", "action" ])
+      toAff (readIORef order) >>= (_ `shouldEqual` [ "returned", "action" ])
 
     it "ends the program with an exception launchIO_'s action doesn't catch" do
       output <- asChild "launch-crash"

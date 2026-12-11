@@ -36,7 +36,7 @@ hello Mark
 
 | Package | Modules | |
 | --- | --- | --- |
-| `go-io` | `Go.IO`, `Go.IO.IORef`, `Go.IO.MVar`, `Go.IO.Chan`, `Go.IO.Select`, `Go.IO.Semaphore`, `Go.IO.Context`, `Go.IO.Context.Aff`, `Go.IO.Async`, `Go.IO.Console`, `Go.IO.Reader`, `Go.IO.Writer`, `Go.IO.Internal`, `Go.Error` | Haskell's `IO` on goroutines, Go's `io.Reader` and `io.Writer`, and Go's `error` |
+| `go-io` | `Go.IO`, `Go.IO.IORef`, `Go.IO.MVar`, `Go.IO.Chan`, `Go.IO.Select`, `Go.IO.Semaphore`, `Go.IO.Queue`, `Go.IO.Context`, `Go.IO.Context.Aff`, `Go.IO.Async`, `Go.IO.Console`, `Go.IO.Reader`, `Go.IO.Writer`, `Go.IO.Internal`, `Go.Error` | Haskell's `IO` on goroutines, Go's `io.Reader` and `io.Writer`, and Go's `error` |
 | `go-os` | `Go.OS`, `Go.OS.File`, `Go.OS.Stdio`, `Go.FilePath`, `Go.Path.Filepath` | files, directories, environment, arguments, exit, standard input and output, paths |
 | `go-exec` | `Go.OS.Exec` | run programs, collect their output or hand them the terminal |
 | `go-http` | `Go.Net.HTTP`, `Go.Net.HTTP.Cookie`, `Go.Net.HTTP.SecureCookie`, `Go.Net.HTTP.TLS` | a server and a client, cookies, sealed cookies and TLS |
